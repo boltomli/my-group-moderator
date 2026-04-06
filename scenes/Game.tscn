@@ -364,6 +364,13 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 10
 text = "📩模拟申请"
 
+[node name="BtnOpenDM" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+theme_override_font_sizes/font_size = 10
+text = "💬私聊"
+
 [node name="RegistrationStatus" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
 layout_mode = 1
 offset_left = 6.0
@@ -445,6 +452,12 @@ theme_override_font_sizes/font_size = 12
 text = "管理员通道"
 modulate = Color(0.7, 0.85, 1.0, 1.0)
 
+[node name="DMCounterpartLabel" type="Label" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "（未开启私聊）"
+modulate = Color(0.6, 0.7, 0.9, 1.0)
+
 [node name="AdminLogScroll" type="ScrollContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -470,6 +483,23 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 theme_override_font_sizes/font_size = 12
 text = "发送"
+
+[node name="DMActionsRow" type="HBoxContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnEncourage" type="Button" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 11
+text = "💪鼓励"
+
+[node name="BtnDMClose" type="Button" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "关闭私聊"
 
 [node name="NotificationPanel" type="Panel" parent="."]
 visible = false
@@ -549,8 +579,11 @@ text = "重新开始"
 [connection signal="pressed" from="TopBar/PacingBar/BtnFast" to="." method="_on_pacing_fast_pressed"]
 [connection signal="pressed" from="GameOverPanel/RestartBtn" to="." method="_on_restart_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMSendBtn" to="." method="_on_dm_send_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnEncourage" to="." method="_on_dm_encourage_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnDMClose" to="." method="_on_dm_close_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnBan" to="." method="_on_btn_ban_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnKick" to="." method="_on_btn_kick_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnInvite" to="." method="_on_btn_invite_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg" to="." method="_on_btn_open_reg_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq" to="." method="_on_btn_add_join_req_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM" to="." method="_on_btn_open_dm_pressed"]

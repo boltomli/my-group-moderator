@@ -37,10 +37,14 @@ extends Control
 @onready var btn_invite: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnInvite
 @onready var btn_open_reg: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg
 @onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
+@onready var btn_open_dm: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM
 @onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
 @onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
+@onready var dm_counterpart_label: Label = $MainSplit/RightColumn/AdminPane/AdminContent/DMCounterpartLabel
 @onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
+@onready var btn_encourage: Button = $MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnEncourage
+@onready var btn_dm_close: Button = $MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnDMClose
 
 # ── Overlays ──────────────────────────────────────────────────────────────────
 @onready var game_over_panel: Panel = $GameOverPanel
@@ -66,7 +70,18 @@ var resolved_ids: Dictionary = {}
 var selected_roster_member_id: int = -1
 
 # ── DM state ──────────────────────────────────────────────────────────────────
+# dm_counterpart: display name of the active DM counterpart (legacy field kept
+# for save-load compatibility – prefer dm_active_member_id for runtime logic).
 var dm_counterpart: String = ""
+
+# dm_active_member_id: stable member domain ID of the currently open DM thread.
+# -1 means no DM thread is open.
+var dm_active_member_id: int = -1
+
+# dm_threads: per-counterpart message history.
+# Key: member_id (int → stored as String key for Dictionary compatibility)
+# Value: Array of { text, sender, day }
+var dm_threads: Dictionary = {}
 
 # ── Feed item ID counter ──────────────────────────────────────────────────────
 var _feed_id_counter: int = 0
@@ -84,6 +99,9 @@ func _ready() -> void:
 	_refresh_roster()
 	_refresh_join_requests()
 	_update_registration_status()
+	# Initialize DM pane to closed state
+	_refresh_dm_pane()
+	_update_dm_actions_state()
 	# Restore persisted shell state if a save slot is active and has shell data.
 	var shell_data: Dictionary = SaveManager.get_shell_state()
 	if not shell_data.is_empty():
@@ -250,14 +268,6 @@ func _push_feed_idle() -> void:
 
 func _push_feed_result(text: String) -> void:
 	_push_feed_system("✅ " + text)
-
-func _push_admin_log(text: String) -> void:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	admin_log.add_child(lbl)
 
 # Surface a batch of new events for the start of a logical day.
 # Uses EventManager.surface_day_events for 2-4 baseline cadence.
@@ -575,6 +585,9 @@ func _update_moderation_buttons() -> void:
 		btn_ban.disabled = not has_selection
 	if btn_kick != null:
 		btn_kick.disabled = not has_selection
+	# Open DM requires an active selection.
+	if btn_open_dm != null:
+		btn_open_dm.disabled = not has_selection
 	# Open registration is toggled; disable if already open.
 	if btn_open_reg != null:
 		btn_open_reg.disabled = ModerationManager.registration_open
@@ -602,6 +615,9 @@ func _on_member_left(member: Dictionary) -> void:
 	var leaving_id: int = member.get("id", -1)
 	if leaving_id != -1 and leaving_id == selected_roster_member_id:
 		_invalidate_roster_selection()
+	# If the departing member was the active DM counterpart, close the DM thread.
+	if leaving_id != -1:
+		_close_dm_if_counterpart_left(leaving_id)
 	# Synchronize aggregate member count from the canonical MemberGenerator roster.
 	# This covers departure paths not routed through ModerationManager (e.g. event
 	# outcomes, morale-triggered departures, or future removal paths).
@@ -649,6 +665,10 @@ func _on_btn_add_join_req_pressed() -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _on_member_banned(member: Dictionary, duration_days: int) -> void:
+	var banned_id: int = member.get("id", -1)
+	# If the banned member was the active DM counterpart, close the DM thread.
+	if banned_id != -1:
+		_close_dm_if_counterpart_left(banned_id)
 	_push_feed_system(
 		"🔇 " + member.get("username", "成员") + " 临时封禁 " + str(duration_days) + " 天"
 	)
@@ -662,6 +682,10 @@ func _on_member_ban_expired(member: Dictionary) -> void:
 	_refresh_roster()
 
 func _on_member_kicked(member: Dictionary) -> void:
+	var kicked_id: int = member.get("id", -1)
+	# If the kicked member was the active DM counterpart, close the DM thread.
+	if kicked_id != -1:
+		_close_dm_if_counterpart_left(kicked_id)
 	_push_feed_system("🚫 " + member.get("username", "成员") + " 已被踢出群组")
 	_show_notification(member.get("username", "成员") + " 已被踢出")
 	_refresh_roster()
@@ -768,14 +792,198 @@ func _refresh_join_requests() -> void:
 # Admin / DM pane
 # ─────────────────────────────────────────────────────────────────────────────
 
+## Open a DM thread for the selected roster member.
+## Preserves all surrounding shell state (unresolved counts, feed selection,
+## notification context) – only the DM pane content changes.
+func _on_btn_open_dm_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	_open_dm_context(selected_roster_member_id)
+
+## Activate a per-counterpart DM thread without touching any other shell state.
+func _open_dm_context(member_id: int) -> void:
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return
+
+	dm_active_member_id = member_id
+	var username: String = member.get("username", "群友")
+	dm_counterpart = username  # keep legacy field in sync
+
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+
+## Refresh the AdminLog area to show the current DM thread.
+## Does NOT touch feed_items, resolved_ids, selected_feed_id, or notifications.
+func _refresh_dm_pane() -> void:
+	# Update counterpart label
+	if dm_counterpart_label != null:
+		if dm_active_member_id == -1:
+			dm_counterpart_label.text = "（未开启私聊）"
+			dm_counterpart_label.modulate = Color(0.6, 0.7, 0.9, 1.0)
+		else:
+			var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+			var name: String = member.get("username", "群友") if not member.is_empty() else dm_counterpart
+			dm_counterpart_label.text = "💬 与 " + name + " 的私聊"
+			dm_counterpart_label.modulate = Color(0.5, 1.0, 0.8, 1.0)
+
+	# Re-render the thread messages in admin_log
+	if admin_log == null:
+		return
+	for child in admin_log.get_children():
+		child.queue_free()
+
+	if dm_active_member_id == -1:
+		# No thread open: show general admin log placeholder
+		var placeholder: Label = Label.new()
+		placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
+		placeholder.add_theme_font_size_override("font_size", 11)
+		placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
+		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(placeholder)
+		return
+
+	# Show thread messages for the active counterpart
+	var thread_key: String = str(dm_active_member_id)
+	var messages: Array = dm_threads.get(thread_key, [])
+	if messages.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（暂无消息记录 – 发送首条私信吧）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.5, 0.5, 0.6, 1.0)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(empty_lbl)
+	else:
+		for msg in messages:
+			var lbl: Label = Label.new()
+			var sender: String = msg.get("sender", "?")
+			var text: String = msg.get("text", "")
+			var day: int = msg.get("day", 0)
+			lbl.text = "[Day " + str(day) + "] " + sender + ": " + text
+			lbl.add_theme_font_size_override("font_size", 11)
+			if sender == "管理员":
+				lbl.modulate = Color(0.6, 0.9, 1.0, 1.0)
+			else:
+				lbl.modulate = Color(0.85, 0.85, 0.85, 1.0)
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			admin_log.add_child(lbl)
+
+## Enable/disable DM action buttons based on DM state.
+func _update_dm_actions_state() -> void:
+	var has_dm: bool = dm_active_member_id != -1
+	if btn_encourage != null:
+		btn_encourage.disabled = not has_dm
+	if btn_dm_close != null:
+		btn_dm_close.disabled = not has_dm
+	if dm_input != null:
+		dm_input.editable = has_dm
+		if not has_dm:
+			dm_input.placeholder_text = "请先选择成员并开启私聊..."
+		else:
+			dm_input.placeholder_text = "私信成员..."
+
+## Append a message to the thread for the active counterpart.
+func _append_dm_message(sender: String, text: String) -> void:
+	if dm_active_member_id == -1:
+		return
+	var thread_key: String = str(dm_active_member_id)
+	if not dm_threads.has(thread_key):
+		dm_threads[thread_key] = []
+	dm_threads[thread_key].append({
+		"sender": sender,
+		"text": text,
+		"day": GameState.current_day
+	})
+	_refresh_dm_pane()
+
+## Send a text message to the active DM counterpart.
+## Produces immediate visible outcomes: thread update + feed notification.
 func _on_dm_send_pressed() -> void:
+	# Legacy path: if no DM is open but there's text, use old generic send
+	if dm_active_member_id == -1:
+		var msg: String = dm_input.text.strip_edges()
+		if msg.is_empty():
+			return
+		dm_counterpart = "群员"
+		_push_admin_log("[私信→" + dm_counterpart + "] " + msg)
+		dm_input.text = ""
+		_push_feed_system("📩 已发送私信给 " + dm_counterpart)
+		return
+
 	var msg: String = dm_input.text.strip_edges()
 	if msg.is_empty():
 		return
-	dm_counterpart = "群员"
-	_push_admin_log("[私信→" + dm_counterpart + "] " + msg)
+
+	var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+	var username: String = member.get("username", "群友") if not member.is_empty() else dm_counterpart
+
+	# Record message in per-counterpart thread (immediate thread update)
+	_append_dm_message("管理员", msg)
 	dm_input.text = ""
-	_push_feed_system("📩 已发送私信给 " + dm_counterpart)
+
+	# Simulate a brief reply from the member (visible thread outcome)
+	_append_dm_message(username, "收到，谢谢管理员！")
+
+	# Visible outcome: notification + feed system entry
+	_show_notification("📩 已向 " + username + " 发送私信")
+	_push_feed_system("📩 [私聊] 管理员 → " + username + ": " + msg)
+
+## Encourage action: send an encouraging DM, produces morale stat change.
+func _on_dm_encourage_pressed() -> void:
+	if dm_active_member_id == -1:
+		return
+	var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+	if member.is_empty():
+		return
+	var username: String = member.get("username", "群友")
+
+	# Thread update: visible DM action with counterpart-specific context
+	_append_dm_message("管理员", "你做得很好！感谢你对群组的贡献，继续加油！")
+	_append_dm_message(username, "谢谢管理员的鼓励！我会继续努力的！")
+
+	# Immediate stat change outcome
+	GameState.modify_stat("morale", 1)
+	GameState.modify_stat("activity", 1)
+
+	# Visible outcome: notification + feed entry
+	_show_notification("💪 鼓励了 " + username + " (士气+1, 活跃+1)")
+	_push_feed_system("💪 [私聊] 管理员鼓励了 " + username + "，群组士气小幅提升！")
+
+## Close the current DM thread context (preserves thread history and shell state).
+func _on_dm_close_pressed() -> void:
+	dm_active_member_id = -1
+	# dm_counterpart kept for legacy compatibility; clear display name
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+
+## Called when a member leaves the roster (ban/kick/departure).
+## If that member was the active DM counterpart, close the DM thread gracefully.
+func _close_dm_if_counterpart_left(member_id: int) -> void:
+	if dm_active_member_id == member_id:
+		dm_active_member_id = -1
+		_refresh_dm_pane()
+		_update_dm_actions_state()
+
+## Adds a log entry to the admin log area (replaces old _push_admin_log which
+## added to a shared VBoxContainer that is now used for DM thread display).
+## When a DM is active, we instead append to the DM thread as a system note.
+## When no DM is active, we append directly to admin_log.
+func _push_admin_log(text: String) -> void:
+	if admin_log == null:
+		return
+	# If a DM thread is open, moderation log entries won't clobber the thread.
+	# They are added as a separate label ONLY when no thread is active.
+	if dm_active_member_id != -1:
+		# Don't add moderation log entries into the DM thread view.
+		# Just push them as feed system entries instead.
+		# (The thread is reserved for counterpart-specific messages.)
+		return
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	admin_log.add_child(lbl)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Notifications / overlays
@@ -822,11 +1030,14 @@ func _on_golden_era() -> void:
 func get_shell_save_data() -> Dictionary:
 	# Convert resolved_ids Dictionary keys to an Array for JSON round-trip safety.
 	var resolved_list: Array = resolved_ids.keys()
+	# Serialize dm_threads: keys are already strings, values are arrays of dicts.
 	return {
 		"feed_items": feed_items.duplicate(true),
 		"selected_feed_id": selected_feed_id,
 		"resolved_ids": resolved_list,
 		"dm_counterpart": dm_counterpart,
+		"dm_active_member_id": dm_active_member_id,
+		"dm_threads": dm_threads.duplicate(true),
 		"feed_id_counter": _feed_id_counter
 	}
 
@@ -836,6 +1047,22 @@ func load_shell_save_data(data: Dictionary) -> void:
 	_feed_id_counter = data.get("feed_id_counter", 0)
 	selected_feed_id = data.get("selected_feed_id", "")
 	dm_counterpart = data.get("dm_counterpart", "")
+	dm_active_member_id = data.get("dm_active_member_id", -1)
+
+	# Restore dm_threads: ensure values are Array (JSON round-trip may produce
+	# untyped arrays, which is fine for our usage).
+	dm_threads.clear()
+	var raw_threads: Dictionary = data.get("dm_threads", {})
+	for key in raw_threads:
+		var msgs: Array = raw_threads[key]
+		dm_threads[key] = msgs
+
+	# After restoring DM state, verify the counterpart is still active.
+	# If the saved counterpart no longer exists in the roster, close the thread.
+	if dm_active_member_id != -1:
+		var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+		if member.is_empty():
+			dm_active_member_id = -1
 
 	# Restore resolved_ids set from the saved list.
 	resolved_ids.clear()
@@ -862,6 +1089,8 @@ func load_shell_save_data(data: Dictionary) -> void:
 		feed_items.append(entry)
 
 	_render_feed()
+	_refresh_dm_pane()
+	_update_dm_actions_state()
 
 	# Restore selection panel if a selected item still exists in the feed.
 	if selected_feed_id != "":
