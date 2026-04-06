@@ -1,0 +1,7 @@
+# 字体文件目录
+# 此目录中的 .ttf/.otf 文件已被 .gitignore 忽略（体积过大）
+# 请手动放置中文字体，推荐：
+#   - 霞鹜文楷：https://github.com/lxgw/LxgwWenKai/releases
+#     文件名：LXGWWenKaiScreen.ttf -> resources/fonts/LXGWWenKaiScreen.ttf
+#   - Noto Sans SC：https://fonts.google.com/noto/specimen/Noto+Sans+SC
+#     文件名：NotoSansSC-Regular.ttf -> resources/fonts/NotoSansSC-Regular.ttf

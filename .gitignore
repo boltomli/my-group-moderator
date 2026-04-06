@@ -1,0 +1,50 @@
+# ===== Godot 引擎生成文件 =====
+
+# Godot 运行时缓存（自动生成，不需要入库）
+.godot/
+
+# Godot 导入元数据（*.import 文件必须保留，供引擎识别资源）
+# 注意：*.import 不忽略
+
+# ===== 导出产物 =====
+export/
+
+# ===== 字体文件（体积大，通过文档说明手动放置）=====
+resources/fonts/*.ttf
+resources/fonts/*.otf
+resources/fonts/*.woff
+resources/fonts/*.woff2
+
+# ===== Steam SDK 相关（不入库，从 GodotSteam 官网获取）=====
+addons/godotsteam/*.dll
+addons/godotsteam/libgodotsteam*
+steam_api64.dll
+steam_appid.txt
+
+# ===== 操作系统生成文件 =====
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ===== 编辑器配置（可选入库，按团队习惯）=====
+# 如果是单人开发，可以把下面这行注释掉让编辑器设置入库
+.opencode/
+openspec/
+
+# ===== Python 缓存 =====
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# ===== 临时文件 =====
+*.tmp
+*.bak
+*.swp
+*~

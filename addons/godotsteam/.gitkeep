@@ -1,0 +1,9 @@
+# Steam 插件目录
+# 此目录中的 .dll 和 libgodotsteam* 文件已被 .gitignore 忽略
+# 请从 GodotSteam 官网下载对应 Godot 4.x 版本的预编译文件：
+#   https://godotsteam.com/
+# 下载解压后将以下文件放到此目录：
+#   - godotsteam.gdextension
+#   - libgodotsteam.windows.template_release.x86_64.dll
+#   - libgodotsteam.windows.template_debug.x86_64.dll
+#   - steam_api64.dll（同时复制一份到项目根目录）

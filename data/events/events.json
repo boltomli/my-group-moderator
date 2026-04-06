@@ -1,0 +1,599 @@
+{
+  "events": [
+    {
+      "id": "troll_link",
+      "title": "可疑链接",
+      "text": "{member1} 在群里发布了一条疑似钓鱼链接，已有几名成员点击。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立即删除并封禁", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": -5}]},
+        {"text": "删除并警告", "outcomes": [{"stat": "reputation", "amount": 6}, {"stat": "morale", "amount": 3}]},
+        {"text": "提醒群员勿点击", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "activity", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "drama_fight",
+      "title": "群员激烈争吵",
+      "text": "{member1} 和 {member2} 因为某个话题大打出手，整个群都在围观。",
+      "category": "drama",
+      "choices": [
+        {"text": "私聊双方调解", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "activity", "amount": -5}]},
+        {"text": "全员禁言冷静十分钟", "outcomes": [{"stat": "activity", "amount": -10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "让他们吵完", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "morale", "amount": -10}]},
+        {"text": "把两人都踢出群", "outcomes": [{"stat": "reputation", "amount": -10}, {"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "new_member_intro",
+      "title": "新人入群",
+      "text": "今天来了一批新成员，{member1} 在热情地自我介绍，但其他人冷漠以对。",
+      "category": "growth",
+      "choices": [
+        {"text": "亲自欢迎并引导", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "member_count", "amount": 3}]},
+        {"text": "置顶欢迎公告", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "activity", "amount": 5}]},
+        {"text": "不管，让他们自己融入", "outcomes": [{"stat": "morale", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "spam_flood",
+      "title": "刷屏轰炸",
+      "text": "{member1} 疯狂发送无意义消息，消息记录已被刷满。",
+      "category": "moderation",
+      "choices": [
+        {"text": "开启全员禁言", "outcomes": [{"stat": "activity", "amount": -15}, {"stat": "reputation", "amount": 8}]},
+        {"text": "仅禁言该成员", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 5}]},
+        {"text": "踢出群聊", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "event_planning",
+      "title": "活动策划",
+      "text": "{member1} 提议举办群内活动，并主动承担策划工作，群里反应热烈。",
+      "category": "growth",
+      "choices": [
+        {"text": "全力支持，提供资源", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "口头支持，让他自己办", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "婉拒，担心引发混乱", "outcomes": [{"stat": "morale", "amount": -8}, {"stat": "activity", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "member_complaint",
+      "title": "成员投诉",
+      "text": "{member1} 私聊你，投诉 {member2} 经常发表令人不适的内容。",
+      "category": "moderation",
+      "choices": [
+        {"text": "调查后处理", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": 5}]},
+        {"text": "警告被投诉方", "outcomes": [{"stat": "morale", "amount": 3}, {"stat": "reputation", "amount": 3}]},
+        {"text": "告知双方自行解决", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "morale", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "mod_application",
+      "title": "管理员申请",
+      "text": "资深成员 {member1} 正式申请成为管理员，群里对此看法不一。",
+      "category": "growth",
+      "choices": [
+        {"text": "批准，立即任命", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 5}]},
+        {"text": "设置一个月试用期", "outcomes": [{"stat": "morale", "amount": 6}, {"stat": "reputation", "amount": 8}]},
+        {"text": "婉拒", "outcomes": [{"stat": "morale", "amount": -8}, {"stat": "reputation", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "rules_debate",
+      "title": "规则争议",
+      "text": "群员们正在讨论某条群规是否合理，{member1} 带头质疑，讨论越来越激烈。",
+      "category": "drama",
+      "choices": [
+        {"text": "开放投票修改规则", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "activity", "amount": 10}]},
+        {"text": "解释规则存在的必要性", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 3}]},
+        {"text": "强制执行，不接受讨论", "outcomes": [{"stat": "reputation", "amount": -8}, {"stat": "morale", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "viral_post",
+      "title": "爆款分享",
+      "text": "{member1} 分享了一条超火的内容，大量外部用户因此申请加入群组。",
+      "category": "growth",
+      "choices": [
+        {"text": "开放入群，欢迎新成员", "outcomes": [{"stat": "member_count", "amount": 10}, {"stat": "activity", "amount": 15}]},
+        {"text": "有条件开放，需验证", "outcomes": [{"stat": "member_count", "amount": 5}, {"stat": "reputation", "amount": 10}]},
+        {"text": "保持私密，拒绝新成员", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "misinformation",
+      "title": "谣言传播",
+      "text": "{member1} 分享了一条不实信息，已有多人转发并信以为真。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立即辟谣并删帖", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": -3}]},
+        {"text": "请专家成员辟谣", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": 8}]},
+        {"text": "等待事态发展", "outcomes": [{"stat": "reputation", "amount": -12}, {"stat": "morale", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "secret_leak",
+      "title": "内部信息外泄",
+      "text": "群内某条私密讨论被截图并发到外部论坛，{member1} 被怀疑是泄露者。",
+      "category": "drama",
+      "choices": [
+        {"text": "彻查并公布结果", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": -8}]},
+        {"text": "悄悄踢出疑似者", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "reputation", "amount": -5}]},
+        {"text": "以后谨慎分享敏感内容", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "anniversary",
+      "title": "群周年纪念",
+      "text": "今天是群组成立周年！{member1} 发起了庆祝倡议。",
+      "category": "growth",
+      "choices": [
+        {"text": "举办大型纪念活动", "outcomes": [{"stat": "morale", "amount": 20}, {"stat": "activity", "amount": 15}, {"stat": "reputation", "amount": 10}]},
+        {"text": "发布纪念公告", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "activity", "amount": 8}]},
+        {"text": "低调纪念", "outcomes": [{"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "toxic_member",
+      "title": "持续毒化氛围",
+      "text": "{member1} 长期在群里发表负能量言论，已有多名成员私聊表示不满。",
+      "category": "moderation",
+      "choices": [
+        {"text": "永久封禁", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "最后警告", "outcomes": [{"stat": "morale", "amount": 3}, {"stat": "activity", "amount": -3}]},
+        {"text": "设置禁言观察期", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "group_split",
+      "title": "群组分裂危机",
+      "text": "{member1} 带领一批成员打算另立山头，声称现在的群管理太差。",
+      "category": "drama",
+      "choices": [
+        {"text": "正面回应，改善管理", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 8}, {"stat": "member_count", "amount": -5}]},
+        {"text": "送他们离开", "outcomes": [{"stat": "morale", "amount": -5}, {"stat": "member_count", "amount": -10}]},
+        {"text": "挽留核心成员", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "member_count", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "ad_spam",
+      "title": "广告轰炸",
+      "text": "有人加群后立刻发布大量广告，{member1} 似乎是营销号。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立刻踢出并举报", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": 5}]},
+        {"text": "删广告并警告", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
+        {"text": "设置新人发言限制", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "expert_join",
+      "title": "专业人士加入",
+      "text": "{member1} 是某领域知名专家，主动申请加入并表示愿意分享知识。",
+      "category": "growth",
+      "choices": [
+        {"text": "热情欢迎，建立专栏", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "activity", "amount": 12}, {"stat": "member_count", "amount": 5}]},
+        {"text": "低调欢迎", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "正常对待，无特殊待遇", "outcomes": [{"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "content_theft",
+      "title": "原创内容被盗",
+      "text": "{member1} 发现自己在群里的原创内容被人在外部平台抄袭并获利。",
+      "category": "moderation",
+      "choices": [
+        {"text": "帮助维权，联系平台", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "reputation", "amount": 10}]},
+        {"text": "提供法律建议渠道", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "reputation", "amount": 5}]},
+        {"text": "表示遗憾但无能为力", "outcomes": [{"stat": "morale", "amount": -5}, {"stat": "reputation", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "dark_topic",
+      "title": "敏感话题争论",
+      "text": "群里爆发关于敏感政治话题的激烈争论，{member1} 和 {member2} 各执一词。",
+      "category": "drama",
+      "choices": [
+        {"text": "立刻终止，禁止此类话题", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 8}]},
+        {"text": "引导理性讨论", "outcomes": [{"stat": "activity", "amount": 5}, {"stat": "morale", "amount": 5}]},
+        {"text": "隔离话题到专属频道", "outcomes": [{"stat": "activity", "amount": 3}, {"stat": "reputation", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "lurker_awakening",
+      "title": "潜水员集体上浮",
+      "text": "一批长期潜水的成员突然集体活跃，{member1} 带头发起了互相认识的话题。",
+      "category": "growth",
+      "choices": [
+        {"text": "举办破冰活动", "outcomes": [{"stat": "activity", "amount": 20}, {"stat": "morale", "amount": 12}]},
+        {"text": "发布自我介绍贴", "outcomes": [{"stat": "activity", "amount": 12}, {"stat": "morale", "amount": 8}]},
+        {"text": "不干预，自然发展", "outcomes": [{"stat": "activity", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "competitor_group",
+      "title": "竞争群组崛起",
+      "text": "外面出现了一个同类型群组，{member1} 提醒你已有部分成员打算跳槽。",
+      "category": "drama",
+      "choices": [
+        {"text": "强化群内特色内容", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "activity", "amount": 10}]},
+        {"text": "主动与对方合作", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "member_count", "amount": 5}]},
+        {"text": "不在乎，留下的才是真爱", "outcomes": [{"stat": "morale", "amount": -5}, {"stat": "member_count", "amount": -8}]}
+      ]
+    },
+    {
+      "id": "mental_health",
+      "title": "成员情绪危机",
+      "text": "{member1} 在群里发出了令人担忧的消息，看起来情绪非常低落。",
+      "category": "drama",
+      "choices": [
+        {"text": "私聊关心并提供帮助资源", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "reputation", "amount": 10}]},
+        {"text": "在群里公开给予支持", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "activity", "amount": 5}]},
+        {"text": "在群规中增加心理健康相关内容", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "knowledge_sharing",
+      "title": "干货分享日",
+      "text": "{member1} 发起每日干货分享活动，并贡献了第一篇高质量内容。",
+      "category": "growth",
+      "choices": [
+        {"text": "官方认证并推广", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": 8}]},
+        {"text": "点赞支持", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "建议移至专区讨论", "outcomes": [{"stat": "activity", "amount": 3}, {"stat": "reputation", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "bot_invasion",
+      "title": "机器人入侵",
+      "text": "群里出现了大量机器人账号，正在疯狂刷屏广告。",
+      "category": "moderation",
+      "choices": [
+        {"text": "紧急开启验证码入群", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "activity", "amount": -8}, {"stat": "member_count", "amount": -5}]},
+        {"text": "手动逐一清理", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "member_count", "amount": -3}]},
+        {"text": "设置新人禁言期", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "doxxing_threat",
+      "title": "人肉威胁",
+      "text": "{member1} 在群里威胁要公开 {member2} 的私人信息。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立即封禁并保存证据", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "morale", "amount": 10}]},
+        {"text": "删除消息并严厉警告", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "通知平台管理员处理", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "activity", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "group_collab",
+      "title": "跨群合作机会",
+      "text": "另一个知名群组的群主 {member1} 联系你，希望开展联合活动。",
+      "category": "growth",
+      "choices": [
+        {"text": "积极合作，互换资源", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "member_count", "amount": 8}, {"stat": "activity", "amount": 10}]},
+        {"text": "谨慎合作，先小规模试验", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "member_count", "amount": 3}]},
+        {"text": "婉拒，保持独立性", "outcomes": [{"stat": "morale", "amount": 3}, {"stat": "reputation", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "quiet_week",
+      "title": "沉默的一周",
+      "text": "群里连续好几天没有什么动静，{member1} 问是不是群快解散了。",
+      "category": "drama",
+      "choices": [
+        {"text": "发起话题讨论，重燃活跃", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "morale", "amount": 8}]},
+        {"text": "整理并发送精华内容", "outcomes": [{"stat": "activity", "amount": 10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "静静等待，顺其自然", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "morale", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "influencer_shoutout",
+      "title": "网红推荐",
+      "text": "知名博主 {member1} 在自己的频道上推荐了本群，引发大量关注。",
+      "category": "growth",
+      "choices": [
+        {"text": "临时开放入群，趁机扩充", "outcomes": [{"stat": "member_count", "amount": 20}, {"stat": "activity", "amount": 15}, {"stat": "morale", "amount": -5}]},
+        {"text": "有序引导，严格审核", "outcomes": [{"stat": "member_count", "amount": 10}, {"stat": "reputation", "amount": 10}]},
+        {"text": "感谢推荐，保持现状", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "old_member_return",
+      "title": "故人归来",
+      "text": "曾经的元老成员 {member1} 重新回到群里，大家都很兴奋。",
+      "category": "growth",
+      "choices": [
+        {"text": "热烈欢迎，邀请分享经历", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "activity", "amount": 10}]},
+        {"text": "私聊叙旧", "outcomes": [{"stat": "morale", "amount": 8}]},
+        {"text": "正常对待", "outcomes": [{"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "rumor_about_mod",
+      "title": "关于你的谣言",
+      "text": "{member1} 在群里散布关于你管理不公的谣言，部分成员开始质疑你。",
+      "category": "drama",
+      "choices": [
+        {"text": "公开澄清并展示证据", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 5}]},
+        {"text": "私下与散布者沟通", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 8}]},
+        {"text": "用行动证明自己", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": 10}]}
+      ]
+    },
+    {
+      "id": "member_achievement",
+      "title": "群员重大成就",
+      "text": "{member1} 在外部取得了重大成就，在群里分享了这个好消息。",
+      "category": "growth",
+      "choices": [
+        {"text": "全群庆祝，设置专属身份", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "activity", "amount": 10}, {"stat": "reputation", "amount": 8}]},
+        {"text": "真诚祝贺", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "activity", "amount": 5}]},
+        {"text": "点赞回复", "outcomes": [{"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "platform_policy_change",
+      "title": "平台政策变更",
+      "text": "论坛平台宣布了新的内容政策，部分群内日常讨论可能违规。",
+      "category": "moderation",
+      "choices": [
+        {"text": "及时更新群规，主动适应", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "activity", "amount": -5}]},
+        {"text": "讨论应对策略", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "activity", "amount": 8}]},
+        {"text": "观望，等平台明确说法", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "activity", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "art_showcase",
+      "title": "创作展示活动",
+      "text": "{member1} 提议举办群内创作展示，邀请所有成员分享自己的作品。",
+      "category": "growth",
+      "choices": [
+        {"text": "大力支持，设立奖项", "outcomes": [{"stat": "activity", "amount": 18}, {"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 8}]},
+        {"text": "支持，但不设奖", "outcomes": [{"stat": "activity", "amount": 10}, {"stat": "morale", "amount": 8}]},
+        {"text": "建议移至专门话题", "outcomes": [{"stat": "activity", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "ban_appeal",
+      "title": "封禁申诉",
+      "text": "被封禁的成员 {member1} 通过其他渠道联系你，希望申诉并重返群组。",
+      "category": "moderation",
+      "choices": [
+        {"text": "重新考虑，附条件解封", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "维持封禁决定", "outcomes": [{"stat": "reputation", "amount": 5}]},
+        {"text": "群内投票决定", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "qa_session",
+      "title": "公开答疑",
+      "text": "{member1} 是某领域专家，提议做一次公开答疑直播。",
+      "category": "growth",
+      "choices": [
+        {"text": "积极组织，广泛宣传", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "reputation", "amount": 12}, {"stat": "member_count", "amount": 5}]},
+        {"text": "支持，低调举办", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 8}]},
+        {"text": "建议改为文字答疑", "outcomes": [{"stat": "activity", "amount": 5}, {"stat": "reputation", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "daily_topic",
+      "title": "日常话题冷清",
+      "text": "你发起的每日话题已连续三天没有人响应，{member1} 委婉地说话题不够有趣。",
+      "category": "drama",
+      "choices": [
+        {"text": "征集群员建议改进", "outcomes": [{"stat": "activity", "amount": 12}, {"stat": "morale", "amount": 8}]},
+        {"text": "邀请 {member1} 来主持话题", "outcomes": [{"stat": "activity", "amount": 10}, {"stat": "morale", "amount": 5}]},
+        {"text": "暂停每日话题", "outcomes": [{"stat": "activity", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "insider_trading",
+      "title": "信息差投机",
+      "text": "{member1} 利用群内独家资讯在外部牟利，并炫耀自己赚了不少钱。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立即踢出，声明群规", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 5}]},
+        {"text": "私聊警告并要求道歉", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
+        {"text": "修改群规，明确禁止", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "nostalgia_post",
+      "title": "回忆杀",
+      "text": "{member1} 翻出了群组早期的聊天记录，引发了一波集体回忆。",
+      "category": "growth",
+      "choices": [
+        {"text": "整理成纪念帖置顶", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "activity", "amount": 10}]},
+        {"text": "加入怀旧讨论", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "activity", "amount": 8}]},
+        {"text": "提醒大家展望未来", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "activity", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "tech_issue",
+      "title": "平台技术故障",
+      "text": "论坛平台出现故障，群内消息时常丢失，{member1} 带头抱怨。",
+      "category": "drama",
+      "choices": [
+        {"text": "建立临时备用群", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "安抚情绪，等待恢复", "outcomes": [{"stat": "morale", "amount": 3}, {"stat": "reputation", "amount": 5}]},
+        {"text": "催促平台客服处理", "outcomes": [{"stat": "reputation", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "offline_meetup",
+      "title": "线下见面提议",
+      "text": "{member1} 提议组织本地群员线下聚会，获得了热烈响应。",
+      "category": "growth",
+      "choices": [
+        {"text": "全力支持，帮忙协调", "outcomes": [{"stat": "morale", "amount": 18}, {"stat": "activity", "amount": 12}]},
+        {"text": "支持但不参与组织", "outcomes": [{"stat": "morale", "amount": 10}]},
+        {"text": "建议保持线上互动", "outcomes": [{"stat": "morale", "amount": -5}, {"stat": "activity", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "plagiarism",
+      "title": "抄袭事件",
+      "text": "{member1} 发布的内容被 {member2} 指出是抄袭他人的，证据确凿。",
+      "category": "moderation",
+      "choices": [
+        {"text": "要求删帖并公开道歉", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 3}]},
+        {"text": "私下处理，不扩大影响", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": 5}]},
+        {"text": "制定明确反抄袭群规", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "new_mod_conflict",
+      "title": "管理员内部矛盾",
+      "text": "两位管理员 {member1} 和 {member2} 因管理理念不同，在群内产生了公开冲突。",
+      "category": "drama",
+      "choices": [
+        {"text": "召开管理层会议协调", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "让双方各退一步", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "reputation", "amount": 8}]},
+        {"text": "让表现差的一方辞职", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "welfare_post",
+      "title": "福利发放",
+      "text": "{member1} 愿意出资为活跃群员发放小礼品，请你协助组织。",
+      "category": "growth",
+      "choices": [
+        {"text": "积极参与，扩大福利", "outcomes": [{"stat": "morale", "amount": 18}, {"stat": "activity", "amount": 12}]},
+        {"text": "协助组织，透明公正", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 10}]},
+        {"text": "不插手，让他自己办", "outcomes": [{"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "rule_violation_famous",
+      "title": "知名成员违规",
+      "text": "群内最受欢迎的成员 {member1} 公然违反了群规，其他人都在等你的处理。",
+      "category": "moderation",
+      "choices": [
+        {"text": "一视同仁，正式警告", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "activity", "amount": -5}]},
+        {"text": "私下提醒，给个面子", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "morale", "amount": 5}]},
+        {"text": "根据情节轻重处理", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "group_burnout",
+      "title": "群主倦怠",
+      "text": "你已经连续处理了大量事务，{member1} 问你是否需要帮助。",
+      "category": "drama",
+      "choices": [
+        {"text": "接受帮助，分配权限", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 8}]},
+        {"text": "谢谢但自己来", "outcomes": [{"stat": "morale", "amount": -5}, {"stat": "reputation", "amount": 5}]},
+        {"text": "暂时降低更新频率", "outcomes": [{"stat": "activity", "amount": -10}, {"stat": "morale", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "cross_platform_issue",
+      "title": "跨平台纠纷",
+      "text": "{member1} 将群内矛盾带到了外部社交平台，引发更广泛讨论。",
+      "category": "drama",
+      "choices": [
+        {"text": "公开发声澄清", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "activity", "amount": 8}]},
+        {"text": "不予置评，私下解决", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": 5}]},
+        {"text": "在群内讨论并统一口径", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "reputation", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "game_night",
+      "title": "游戏夜活动",
+      "text": "{member1} 组织了一场线上游戏夜，邀请所有群员参与。",
+      "category": "growth",
+      "choices": [
+        {"text": "官方支持，设立排行榜", "outcomes": [{"stat": "activity", "amount": 18}, {"stat": "morale", "amount": 12}]},
+        {"text": "参与其中，带动气氛", "outcomes": [{"stat": "activity", "amount": 12}, {"stat": "morale", "amount": 8}]},
+        {"text": "发公告宣传一下", "outcomes": [{"stat": "activity", "amount": 8}]}
+      ]
+    },
+    {
+      "id": "policy_feedback",
+      "title": "群规意见征集",
+      "text": "你发起了群规修改意见征集，{member1} 提出了很多有建设性的意见。",
+      "category": "growth",
+      "choices": [
+        {"text": "采纳建议，公开更新群规", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 10}]},
+        {"text": "部分采纳，说明理由", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "reputation", "amount": 8}]},
+        {"text": "感谢反馈但维持现状", "outcomes": [{"stat": "morale", "amount": -3}, {"stat": "reputation", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "undercover_reporter",
+      "title": "卧底记者",
+      "text": "你发现 {member1} 是某媒体记者，正在潜伏收集群内话题用于报道。",
+      "category": "moderation",
+      "choices": [
+        {"text": "立即踢出并警告群员", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "私聊要求其遵守群规", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
+        {"text": "接受采访，主动曝光群组", "outcomes": [{"stat": "member_count", "amount": 10}, {"stat": "reputation", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "badge_system",
+      "title": "荣誉徽章提议",
+      "text": "{member1} 提议为活跃成员设立荣誉徽章制度，获得广泛支持。",
+      "category": "growth",
+      "choices": [
+        {"text": "建立完善的徽章体系", "outcomes": [{"stat": "morale", "amount": 15}, {"stat": "activity", "amount": 12}, {"stat": "reputation", "amount": 8}]},
+        {"text": "设立简单的等级制度", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "activity", "amount": 8}]},
+        {"text": "研究后再决定", "outcomes": [{"stat": "morale", "amount": 3}]}
+      ]
+    },
+    {
+      "id": "fake_account",
+      "title": "冒充者出现",
+      "text": "有人创建了与 {member1} 极为相似的账号，企图混入群组。",
+      "category": "moderation",
+      "choices": [
+        {"text": "核实并踢出冒充者", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 8}]},
+        {"text": "发布防骗提示", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "加强入群审核机制", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "member_count", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "charity_drive",
+      "title": "公益活动",
+      "text": "{member1} 提议群组参与一个公益活动，为弱势群体筹款。",
+      "category": "growth",
+      "choices": [
+        {"text": "全力支持，官方发起", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "morale", "amount": 12}]},
+        {"text": "支持，个人自愿参与", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 8}]},
+        {"text": "担心被骗，谨慎对待", "outcomes": [{"stat": "reputation", "amount": -3}, {"stat": "morale", "amount": -3}]}
+      ]
+    },
+    {
+      "id": "debate_contest",
+      "title": "辩论赛",
+      "text": "{member1} 提议举办群内辩论比赛，话题是大家都感兴趣的争议性问题。",
+      "category": "growth",
+      "choices": [
+        {"text": "组织正式辩论赛，设评委", "outcomes": [{"stat": "activity", "amount": 18}, {"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 8}]},
+        {"text": "自由辩论，不设规则", "outcomes": [{"stat": "activity", "amount": 12}, {"stat": "morale", "amount": -3}]},
+        {"text": "改为问答形式，更友好", "outcomes": [{"stat": "activity", "amount": 8}, {"stat": "morale", "amount": 5}]}
+      ]
+    },
+    {
+      "id": "mysterious_quit",
+      "title": "核心成员突然退群",
+      "text": "没有任何征兆，一直很活跃的 {member1} 突然退群，引发群里骚动。",
+      "category": "drama",
+      "choices": [
+        {"text": "私聊了解情况", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "activity", "amount": -5}]},
+        {"text": "在群里发表声明安抚", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "activity", "amount": 3}]},
+        {"text": "不作特别处理", "outcomes": [{"stat": "morale", "amount": -8}, {"stat": "activity", "amount": -5}]}
+      ]
+    },
+    {
+      "id": "mass_leave",
+      "title": "集体退群事件",
+      "text": "因为某次管理决定，{member1} 带头组织了集体退群抗议。",
+      "category": "drama",
+      "choices": [
+        {"text": "公开道歉，修正决定", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "member_count", "amount": -3}, {"stat": "reputation", "amount": 5}]},
+        {"text": "坚持决定，解释理由", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "member_count", "amount": -8}]},
+        {"text": "私聊核心成员挽留", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "member_count", "amount": -5}]}
+      ]
+    }
+  ]
+}

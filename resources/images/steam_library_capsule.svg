@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1f2e"/>
+      <stop offset="60%" style="stop-color:#2d3a5c"/>
+      <stop offset="100%" style="stop-color:#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#bg)"/>
+  <!-- 装饰 -->
+  <circle cx="550" cy="100" r="120" fill="#4a90d9" opacity="0.08"/>
+  <circle cx="50" cy="800" r="90" fill="#7b68ee" opacity="0.08"/>
+  <!-- 主图标 -->
+  <circle cx="300" cy="340" r="110" fill="#4a90d9" opacity="0.2"/>
+  <circle cx="300" cy="340" r="80" fill="#4a90d9" opacity="0.5"/>
+  <text x="300" y="365" text-anchor="middle" font-size="72" fill="white">👥</text>
+  <!-- 标题 -->
+  <text x="300" y="510" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="bold" fill="white">群主模拟器</text>
+  <text x="300" y="555" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#aac4e8">Group Owner Simulator</text>
+  <!-- 分割线 -->
+  <line x1="100" y1="585" x2="500" y2="585" stroke="#4a90d9" stroke-width="1" opacity="0.4"/>
+  <!-- 特色描述 -->
+  <text x="300" y="625" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#8aaecc">处理日常事件 · 维护群组秩序</text>
+  <text x="300" y="655" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#8aaecc">管理成员 · 积累声望</text>
+  <!-- 标签 -->
+  <rect x="155" y="690" width="90" height="28" rx="6" fill="#4a90d9" opacity="0.6"/>
+  <text x="200" y="709" text-anchor="middle" font-family="sans-serif" font-size="13" fill="white">模拟经营</text>
+  <rect x="260" y="690" width="90" height="28" rx="6" fill="#7b68ee" opacity="0.6"/>
+  <text x="305" y="709" text-anchor="middle" font-family="sans-serif" font-size="13" fill="white">休闲益智</text>
+  <rect x="365" y="690" width="80" height="28" rx="6" fill="#2ea86b" opacity="0.6"/>
+  <text x="405" y="709" text-anchor="middle" font-family="sans-serif" font-size="13" fill="white">文字游戏</text>
+</svg>

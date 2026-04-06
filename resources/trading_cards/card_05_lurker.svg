@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="bg5" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#2a2a1a"/>
+      <stop offset="100%" style="stop-color:#4a4a2d"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#bg5)" rx="12"/>
+  <circle cx="100" cy="80" r="35" fill="#c8a830" opacity="0.8"/>
+  <text x="100" y="92" text-anchor="middle" font-size="32" fill="white">👁</text>
+  <text x="100" y="135" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="white">潜水员</text>
+  <text x="100" y="155" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#ffe8aa">The Lurker</text>
+  <rect x="15" y="170" width="170" height="18" rx="4" fill="#c8a830" opacity="0.3"/>
+  <text x="100" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#fff0cc">群主模拟器</text>
+</svg>
