@@ -1,0 +1,35 @@
+{
+  "milestone": "shell-pacing",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 18,
+    "passed": 18,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "VAL-CHAT-001",
+    "VAL-CHAT-002",
+    "VAL-CHAT-003",
+    "VAL-CHAT-004",
+    "VAL-CHAT-005",
+    "VAL-CHAT-006",
+    "VAL-CHAT-007",
+    "VAL-PACING-000",
+    "VAL-PACING-001",
+    "VAL-PACING-002",
+    "VAL-PACING-003",
+    "VAL-PACING-004",
+    "VAL-PACING-005",
+    "VAL-PACING-006",
+    "VAL-PACING-007",
+    "VAL-ADMIN-001",
+    "VAL-CROSS-001",
+    "VAL-CROSS-004"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [],
+  "previousRound": null
+}

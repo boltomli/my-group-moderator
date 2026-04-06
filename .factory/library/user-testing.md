@@ -9,6 +9,7 @@ Testing surface, validation tools, and execution constraints for this mission.
 - Validate through runtime/scene/state inspection rather than browser tooling
 - Preferred command surface for smoke validation:
   - `godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose`
+- For autoload-dependent verifier logic, prefer launching a verifier scene through the project entry path rather than bare `godot --script`, because `--script` may not initialize project autoload singletons in this environment
 
 ### Scope accepted by the user
 - The user explicitly asked to **skip automated test-framework setup for now**

@@ -1,0 +1,34 @@
+{
+  "featureId": "moderation-and-growth-actions",
+  "reviewedAt": "2026-04-06T16:00:00Z",
+  "commitId": "634bf70",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds the requested moderation UI and canonical state owner, but two correctness gaps remain: open registration never changes admission behavior, and moderation state is not reset when starting a new game, so pending bans/requests/registration can leak across sessions.",
+    "issues": [
+      {
+        "file": "scripts/ModerationManager.gd",
+        "line": 180,
+        "severity": "blocking",
+        "description": "open_registration only flips registration_open/registration_expire_day and emits signals; no code path uses that flag to alter admissions. add_join_request still only enqueues pending requests and approve_join_request still requires manual approval, so the required behavior change only while active for open registration is missing."
+      },
+      {
+        "file": "scripts/NewGame.gd",
+        "line": 82,
+        "severity": "blocking",
+        "description": "Starting a new game initializes GameState and MemberGenerator but never resets ModerationManager. Because ModerationManager is an autoload and SaveManager.load_game only resets it when loading legacy saves, stale active_bans, join_requests, or registration_open state can bleed from a previous session into a fresh game, violating active-session correctness."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "knowledge",
+      "observation": "The worker explicitly noted that moderation persistence was implemented but not actually save/load verified for this feature; the repo already has verifier scenes for persistence-sensitive features, so this limitation is worth capturing for future mission guidance.",
+      "evidence": "handoff.tests.coverage says moderation save/load round-trip was not covered even though scripts/SaveManager.gd now persists moderation_state."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed commit 634bf70 plus the worker transcript and handoff. The implementation covers most moderation actions, but it fails the open-registration behavior requirement and lets moderation autoload state persist into new games, so the feature should not pass scrutiny yet."
+}

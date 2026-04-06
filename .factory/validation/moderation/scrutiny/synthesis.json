@@ -1,0 +1,62 @@
+{
+  "milestone": "moderation",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 2,
+    "passed": 0,
+    "failed": 2,
+    "failedFeatures": [
+      "participant-roster-and-selection",
+      "moderation-and-growth-actions"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "participant-roster-and-selection",
+      "severity": "blocking",
+      "description": "scripts/Game.gd:_on_member_joined() refreshes UI but does not synchronize GameState.member_count from MemberGenerator, so visible aggregate member counts drift from the canonical roster on member-domain joins."
+    },
+    {
+      "featureId": "participant-roster-and-selection",
+      "severity": "blocking",
+      "description": "scripts/Game.gd:_on_member_left() refreshes UI and clears selection but does not synchronize GameState.member_count from MemberGenerator, so non-moderation departures leave visible counts stale."
+    },
+    {
+      "featureId": "moderation-and-growth-actions",
+      "severity": "blocking",
+      "description": "scripts/ModerationManager.gd: open registration exposes a timer but no admission path consults registration_open, so enabling open registration never changes admission behavior while active."
+    },
+    {
+      "featureId": "moderation-and-growth-actions",
+      "severity": "blocking",
+      "description": "scripts/NewGame.gd does not reset the ModerationManager autoload when starting a fresh game, so bans, join requests, or registration state can leak between sessions."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [],
+  "rejectedObservations": [
+    {
+      "observation": "Capture stronger mission guidance to always verify persistence-sensitive claims with an explicit save/load round trip.",
+      "reason": "The repository already documents persistence verification expectations in AGENTS.md and .factory/library/architecture.md, so this observation is already documented."
+    }
+  ],
+  "previousRound": null
+}

@@ -587,6 +587,11 @@ func _invalidate_roster_selection() -> void:
 	_update_roster_selected_label()
 
 func _on_member_joined(member: Dictionary) -> void:
+	# Synchronize aggregate member count from the canonical MemberGenerator roster.
+	# This covers join paths not routed through ModerationManager (e.g. event
+	# outcomes, morale-triggered joins, or future growth paths).
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
 	_refresh_roster()
 	_push_feed_system("🟢 " + member.get("username", "新成员") + " 加入了群组")
 
@@ -596,6 +601,11 @@ func _on_member_left(member: Dictionary) -> void:
 	var leaving_id: int = member.get("id", -1)
 	if leaving_id != -1 and leaving_id == selected_roster_member_id:
 		_invalidate_roster_selection()
+	# Synchronize aggregate member count from the canonical MemberGenerator roster.
+	# This covers departure paths not routed through ModerationManager (e.g. event
+	# outcomes, morale-triggered departures, or future removal paths).
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
 	_refresh_roster()
 	_push_feed_system("🔴 " + member.get("username", "成员") + " 离开了群组")
 

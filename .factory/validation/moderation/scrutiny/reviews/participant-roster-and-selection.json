@@ -1,0 +1,28 @@
+{
+  "featureId": "participant-roster-and-selection",
+  "reviewedAt": "2026-04-06T16:00:00Z",
+  "commitId": "5b2c18f",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The roster UI now renders canonical member identities and supports single-target selection, but it does not keep the aggregate member count synchronized for non-moderation roster changes. When members join or leave through the canonical member domain, the top-bar member stat remains stale because Game.gd only refreshes the roster pane and feed, while GameState.member_count is not updated by MemberGenerator signals. This violates the feature requirement that visible counts stay synchronized with active members.",
+    "issues": [
+      {
+        "file": "scripts/Game.gd",
+        "line": 589,
+        "severity": "blocking",
+        "description": "_on_member_joined() refreshes the roster pane and feed but never synchronizes GameState.member_count with MemberGenerator.get_member_count(). If a member is added through the canonical member domain (for example MemberGenerator.add_member()), the top-bar aggregate member stat stays stale, so visible counts are no longer synchronized with the active roster."
+      },
+      {
+        "file": "scripts/Game.gd",
+        "line": 593,
+        "severity": "blocking",
+        "description": "_on_member_left() invalidates selection and refreshes the roster pane, but it likewise never updates GameState.member_count from the canonical roster. Any non-moderation member departure leaves the top-bar count out of sync with the roster, violating the feature's count-synchronization requirement."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the feature handoff, transcript skeleton, skill guidance, and commit 5b2c18f. The implementation correctly moves roster selection to stable member IDs and clears stale selection on departure, but it misses aggregate count synchronization for member-domain join/leave events, so the feature does not fully satisfy its expected behavior."
+}
