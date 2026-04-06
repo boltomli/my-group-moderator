@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://live_departure_auto_admit_v01"]
+
+[ext_resource type="Script" path="res://scripts/LiveDepartureAndAutoAdmitVerifier.gd" id="1_script"]
+
+[node name="LiveDepartureAndAutoAdmitVerifier" type="Node"]
+script = ExtResource("1_script")

@@ -119,6 +119,15 @@ func update_member_morale(member_id: int, delta: int) -> void:
 		return
 	member["morale"] = clampi(member["morale"] + delta, 0, 100)
 	if member["morale"] < 20:
+		# Remove from canonical roster BEFORE emitting member_left so that
+		# any handler that reads MemberGenerator.members (e.g. roster refresh,
+		# member-count sync, selection-invalidation) sees the updated roster
+		# rather than a stale entry still containing the departing member.
+		for i in range(members.size()):
+			if members[i]["id"] == member_id:
+				members.remove_at(i)
+				_member_id_pool.erase(member_id)
+				break
 		member_left.emit(member)
 
 func process_member_behaviors() -> Array[Dictionary]:
