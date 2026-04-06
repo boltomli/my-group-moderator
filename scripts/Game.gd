@@ -30,6 +30,7 @@ extends Control
 # ── Right panes ───────────────────────────────────────────────────────────────
 @onready var roster_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/RosterScroll/RosterList
 @onready var roster_count: Label = $MainSplit/RightColumn/ParticipantPane/RosterCount
+@onready var roster_selected_label: Label = $MainSplit/RightColumn/ParticipantPane/RosterSelectedLabel
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
 @onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
 
@@ -49,6 +50,12 @@ var selected_feed_id: String = ""
 # resolved_ids: Set (implemented as Dictionary) of feed IDs already resolved,
 # so stale choice buttons cannot re-apply their action.
 var resolved_ids: Dictionary = {}
+
+# ── Roster selection state ────────────────────────────────────────────────────
+# selected_roster_member_id: the stable member domain ID of the currently
+# selected participant, or -1 if nothing is selected.
+# Uses member ID (not row index) so selection survives roster refreshes.
+var selected_roster_member_id: int = -1
 
 # ── DM state ──────────────────────────────────────────────────────────────────
 var dm_counterpart: String = ""
@@ -441,14 +448,58 @@ func _refresh_roster() -> void:
 	var members: Array[Dictionary] = MemberGenerator.get_members_data()
 	roster_count.text = str(members.size()) + "人"
 
+	# Validate that the selected member is still in the active roster.
+	# If not, clear or deterministically retarget selection.
+	if selected_roster_member_id != -1:
+		var still_active: bool = false
+		for m in members:
+			if m["id"] == selected_roster_member_id:
+				still_active = true
+				break
+		if not still_active:
+			_invalidate_roster_selection()
+
 	var display_count: int = min(members.size(), 30)
 	for i in range(display_count):
 		var member: Dictionary = members[i]
+		var member_id: int = member.get("id", -1)
+
+		var row: Panel = Panel.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		if member_id == selected_roster_member_id:
+			style.bg_color = Color(0.25, 0.42, 0.62, 0.90)
+		else:
+			style.bg_color = Color(0.18, 0.21, 0.30, 0.80)
+		style.corner_radius_top_left = 5
+		style.corner_radius_top_right = 5
+		style.corner_radius_bottom_right = 5
+		style.corner_radius_bottom_left = 5
+		row.add_theme_stylebox_override("panel", style)
+
 		var lbl: Label = Label.new()
-		lbl.text = member.get("username", "群友")
+		lbl.layout_mode = 1
+		lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lbl.offset_left = 8.0
+		lbl.offset_top = 2.0
+		lbl.offset_right = -8.0
+		lbl.offset_bottom = -2.0
 		lbl.add_theme_font_size_override("font_size", 12)
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		roster_list.add_child(lbl)
+		var prefix: String = "● " if member_id == selected_roster_member_id else "  "
+		lbl.text = prefix + member.get("username", "群友")
+		row.add_child(lbl)
+
+		row.custom_minimum_size = Vector2(0, 28)
+
+		# Wire click handler with stable member ID capture (not row index).
+		var captured_id: int = member_id
+		row.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_on_roster_row_selected(captured_id)
+		)
+
+		roster_list.add_child(row)
 
 	if members.size() > 30:
 		var more: Label = Label.new()
@@ -457,11 +508,53 @@ func _refresh_roster() -> void:
 		more.modulate = Color(0.7, 0.7, 0.7, 1.0)
 		roster_list.add_child(more)
 
+	# Update selected target label.
+	_update_roster_selected_label()
+
+
+func _on_roster_row_selected(member_id: int) -> void:
+	# Single-target selection: clicking the same member deselects; clicking
+	# another replaces the previous selection.
+	if selected_roster_member_id == member_id:
+		selected_roster_member_id = -1
+	else:
+		selected_roster_member_id = member_id
+	_refresh_roster()
+
+
+func _update_roster_selected_label() -> void:
+	if roster_selected_label == null:
+		return
+	if selected_roster_member_id == -1:
+		roster_selected_label.text = "未选择成员"
+		roster_selected_label.modulate = Color(0.6, 0.6, 0.6, 1.0)
+	else:
+		var member: Dictionary = MemberGenerator.get_member(selected_roster_member_id)
+		if member.is_empty():
+			roster_selected_label.text = "未选择成员"
+			roster_selected_label.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		else:
+			roster_selected_label.text = "▶ " + member.get("username", "群友") + "（已选中）"
+			roster_selected_label.modulate = Color(0.6, 0.9, 1.0, 1.0)
+
+
+# Clear or deterministically retarget selection when the selected member leaves
+# the active roster.  Current policy: clear to -1 (no selection).
+# The next milestone worker can add retarget-to-next-member logic here.
+func _invalidate_roster_selection() -> void:
+	selected_roster_member_id = -1
+	_update_roster_selected_label()
+
 func _on_member_joined(member: Dictionary) -> void:
 	_refresh_roster()
 	_push_feed_system("🟢 " + member.get("username", "新成员") + " 加入了群组")
 
 func _on_member_left(member: Dictionary) -> void:
+	# If the departing member is currently selected, invalidate selection first
+	# before refreshing the roster so the UI never points to a stale target.
+	var leaving_id: int = member.get("id", -1)
+	if leaving_id != -1 and leaving_id == selected_roster_member_id:
+		_invalidate_roster_selection()
 	_refresh_roster()
 	_push_feed_system("🔴 " + member.get("username", "成员") + " 离开了群组")
 
