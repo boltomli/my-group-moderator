@@ -82,7 +82,15 @@ func load_game(slot: int) -> bool:
 		MemberGenerator.load_members_data(typed_members)
 	
 	if save_data.has("achievements"):
-		SteamManager.load_achievements_from_save(save_data["achievements"])
+		# Normalize legacy saves where achievements was serialized as {} instead of [].
+		# JSON parses {} as Dictionary; guard against that before handing to SteamManager.
+		var raw_achievements = save_data["achievements"]
+		var typed_achievements: Array = []
+		if raw_achievements is Array:
+			typed_achievements = raw_achievements
+		# else: raw_achievements is a Dictionary (legacy empty object) or unexpected type;
+		# treat as no achievements unlocked (safe default).
+		SteamManager.load_achievements_from_save(typed_achievements)
 	
 	if save_data.has("event_state"):
 		EventManager.load_save_data(save_data["event_state"])
