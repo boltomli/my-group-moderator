@@ -31,6 +31,14 @@ extends Control
 @onready var roster_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/RosterScroll/RosterList
 @onready var roster_count: Label = $MainSplit/RightColumn/ParticipantPane/RosterCount
 @onready var roster_selected_label: Label = $MainSplit/RightColumn/ParticipantPane/RosterSelectedLabel
+@onready var moderation_buttons: HBoxContainer = $MainSplit/RightColumn/ParticipantPane/ModerationButtons
+@onready var btn_ban: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnBan
+@onready var btn_kick: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnKick
+@onready var btn_invite: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnInvite
+@onready var btn_open_reg: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg
+@onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
+@onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
+@onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
 @onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
 
@@ -74,6 +82,8 @@ func _ready() -> void:
 	_sync_pacing_buttons()
 	_update_stats_bar()
 	_refresh_roster()
+	_refresh_join_requests()
+	_update_registration_status()
 	# Restore persisted shell state if a save slot is active and has shell data.
 	var shell_data: Dictionary = SaveManager.get_shell_state()
 	if not shell_data.is_empty():
@@ -104,6 +114,16 @@ func _connect_signals() -> void:
 	NotificationManager.urgent_alert.connect(_on_urgent_alert)
 	MemberGenerator.member_joined.connect(_on_member_joined)
 	MemberGenerator.member_left.connect(_on_member_left)
+	# Moderation signals
+	ModerationManager.member_banned.connect(_on_member_banned)
+	ModerationManager.member_ban_expired.connect(_on_member_ban_expired)
+	ModerationManager.member_kicked.connect(_on_member_kicked)
+	ModerationManager.newcomer_invited.connect(_on_newcomer_invited)
+	ModerationManager.registration_opened.connect(_on_registration_opened)
+	ModerationManager.registration_closed.connect(_on_registration_closed)
+	ModerationManager.join_request_received.connect(_on_join_request_received)
+	ModerationManager.join_request_approved.connect(_on_join_request_approved)
+	ModerationManager.moderation_action_logged.connect(_push_admin_log)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -147,7 +167,12 @@ func _on_pacing_changed(_mode: String) -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _on_day_advanced(new_day: int) -> void:
+	# Process timed moderation state for the new day (bans, registration expiry).
+	ModerationManager.on_day_advanced()
 	_update_stats_bar()
+	_refresh_roster()
+	_refresh_join_requests()
+	_update_registration_status()
 	_save_game()
 	if new_day % 7 == 0:
 		_show_weekly_summary()
@@ -510,6 +535,8 @@ func _refresh_roster() -> void:
 
 	# Update selected target label.
 	_update_roster_selected_label()
+	# Update moderation button visibility.
+	_update_moderation_buttons()
 
 
 func _on_roster_row_selected(member_id: int) -> void:
@@ -538,6 +565,20 @@ func _update_roster_selected_label() -> void:
 			roster_selected_label.modulate = Color(0.6, 0.9, 1.0, 1.0)
 
 
+func _update_moderation_buttons() -> void:
+	if moderation_buttons == null:
+		return
+	# Ban and kick require an active selection.
+	var has_selection: bool = selected_roster_member_id != -1
+	if btn_ban != null:
+		btn_ban.disabled = not has_selection
+	if btn_kick != null:
+		btn_kick.disabled = not has_selection
+	# Open registration is toggled; disable if already open.
+	if btn_open_reg != null:
+		btn_open_reg.disabled = ModerationManager.registration_open
+
+
 # Clear or deterministically retarget selection when the selected member leaves
 # the active roster.  Current policy: clear to -1 (no selection).
 # The next milestone worker can add retarget-to-next-member logic here.
@@ -557,6 +598,152 @@ func _on_member_left(member: Dictionary) -> void:
 		_invalidate_roster_selection()
 	_refresh_roster()
 	_push_feed_system("🔴 " + member.get("username", "成员") + " 离开了群组")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Moderation action handlers
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _on_btn_ban_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, 3)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+
+func _on_btn_kick_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.kick_member(selected_roster_member_id)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+
+func _on_btn_invite_pressed() -> void:
+	ModerationManager.invite_newcomer()
+
+func _on_btn_open_reg_pressed() -> void:
+	if not ModerationManager.registration_open:
+		ModerationManager.open_registration()
+		_update_registration_status()
+		_update_moderation_buttons()
+
+func _on_btn_add_join_req_pressed() -> void:
+	ModerationManager.add_join_request()
+	_refresh_join_requests()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Moderation signal handlers → feed/roster/stats/notification propagation
+# (exactly once per action – signals fire once from ModerationManager)
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _on_member_banned(member: Dictionary, duration_days: int) -> void:
+	_push_feed_system(
+		"🔇 " + member.get("username", "成员") + " 临时封禁 " + str(duration_days) + " 天"
+	)
+	_show_notification(member.get("username", "成员") + " 已被临时封禁")
+	_refresh_roster()
+	_update_registration_status()
+
+func _on_member_ban_expired(member: Dictionary) -> void:
+	_push_feed_system("🔓 " + member.get("username", "成员") + " 封禁已解除，已恢复")
+	_show_notification(member.get("username", "成员") + " 封禁已解除")
+	_refresh_roster()
+
+func _on_member_kicked(member: Dictionary) -> void:
+	_push_feed_system("🚫 " + member.get("username", "成员") + " 已被踢出群组")
+	_show_notification(member.get("username", "成员") + " 已被踢出")
+	_refresh_roster()
+
+func _on_newcomer_invited(member: Dictionary) -> void:
+	# member_joined signal from MemberGenerator already handles feed + roster.
+	# We add a distinct notification here.
+	_show_notification("已邀请新成员：" + member.get("username", "新人"))
+	_update_stats_bar()
+
+func _on_registration_opened(duration_days: int) -> void:
+	_push_feed_system("📢 开放注册！持续 " + str(duration_days) + " 天")
+	_show_notification("开放注册已启动")
+	_update_registration_status()
+	_update_moderation_buttons()
+
+func _on_registration_closed() -> void:
+	_push_feed_system("🔒 开放注册已结束")
+	_show_notification("开放注册已结束")
+	_update_registration_status()
+	_update_moderation_buttons()
+
+func _on_join_request_received(_applicant: Dictionary) -> void:
+	_refresh_join_requests()
+
+func _on_join_request_approved(applicant: Dictionary) -> void:
+	# member_joined signal from MemberGenerator already handles feed + roster.
+	_show_notification("已批准加入：" + applicant.get("username", "申请人"))
+	_refresh_join_requests()
+	_update_stats_bar()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Registration status display
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _update_registration_status() -> void:
+	if registration_status == null:
+		return
+	if ModerationManager.registration_open:
+		var remaining: int = ModerationManager.get_registration_remaining_days()
+		registration_status.text = "📢 开放注册中（剩余 " + str(remaining) + " 天）"
+		registration_status.modulate = Color(0.4, 1.0, 0.6, 1.0)
+		registration_status.visible = true
+	else:
+		registration_status.text = "注册：已关闭"
+		registration_status.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		registration_status.visible = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Join request queue display
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _refresh_join_requests() -> void:
+	if join_requests_list == null:
+		return
+	for child in join_requests_list.get_children():
+		child.queue_free()
+
+	var requests: Array[Dictionary] = ModerationManager.join_requests
+	if requests.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（无待审请求）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		join_requests_list.add_child(empty_lbl)
+		return
+
+	for req in requests:
+		var applicant: Dictionary = req.get("applicant", {})
+		var req_id: String = req.get("request_id", "")
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var lbl: Label = Label.new()
+		lbl.text = applicant.get("username", "申请人")
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		# Only show the approve button if not already admitted (stale-path guard).
+		if not ModerationManager.is_request_admitted(req_id):
+			var approve_btn: Button = Button.new()
+			approve_btn.text = "批准"
+			approve_btn.add_theme_font_size_override("font_size", 11)
+			var captured_req_id: String = req_id
+			approve_btn.pressed.connect(func():
+				var admitted: bool = ModerationManager.approve_join_request(captured_req_id)
+				if admitted:
+					_refresh_join_requests()
+			)
+			row.add_child(approve_btn)
+
+		join_requests_list.add_child(row)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Admin / DM pane

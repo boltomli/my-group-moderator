@@ -1,0 +1,336 @@
+extends Node
+
+## ModerationManager – canonical moderation state for the gameplay session.
+##
+## Owns:
+##   - Timed bans  (VAL-MOD-001)
+##   - Kicks       (VAL-MOD-002)
+##   - Invite newcomer (VAL-MOD-003)
+##   - Open registration window (VAL-MOD-004)
+##   - Join-request queue + approval (VAL-MOD-005, VAL-MOD-006)
+##
+## Propagates state changes through:
+##   - Signals → Game.gd wires these to feed/roster/stats/notifications
+##   - MemberGenerator for roster identity
+##   - GameState for aggregate stat sync
+
+signal member_banned(member: Dictionary, duration_days: int)
+signal member_ban_expired(member: Dictionary)
+signal member_kicked(member: Dictionary)
+signal newcomer_invited(member: Dictionary)
+signal registration_opened(duration_days: int)
+signal registration_closed
+signal join_request_received(applicant: Dictionary)
+signal join_request_approved(applicant: Dictionary)
+signal moderation_action_logged(text: String)
+
+# ── Timed bans ────────────────────────────────────────────────────────────────
+# Each entry: { member_id, member_data, expire_day }
+var active_bans: Array[Dictionary] = []
+
+# ── Kicks (permanent removal log) ────────────────────────────────────────────
+# Each entry: { member_id, username, day }
+var kick_log: Array[Dictionary] = []
+
+# ── Open registration ─────────────────────────────────────────────────────────
+# registration_open: true while the window is active
+# registration_expire_day: logical day on which registration closes
+var registration_open: bool = false
+var registration_expire_day: int = 0
+const REGISTRATION_DURATION_DAYS: int = 3
+
+# ── Join-request queue ────────────────────────────────────────────────────────
+# Each entry: { request_id, applicant (Dictionary), request_day }
+# request_id is a stable string so duplicate-prevention works across frames.
+var join_requests: Array[Dictionary] = []
+var _request_id_counter: int = 0
+# admitted_request_ids: set of request_ids that have been approved, so stale
+# approval paths cannot admit the same applicant twice.
+var admitted_request_ids: Dictionary = {}
+
+func _ready() -> void:
+	pass
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Temp ban
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Apply a temporary ban to a member.
+## Immediately removes them from the active roster; schedules restoration.
+## Returns true if the ban was applied, false if the member is not found.
+func apply_temp_ban(member_id: int, duration_days: int) -> bool:
+	# Guard: member must be active
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return false
+
+	# Guard: do not double-ban an already-banned member
+	for ban in active_bans:
+		if ban["member_id"] == member_id:
+			return false
+
+	var expire_day: int = GameState.current_day + duration_days
+	active_bans.append({
+		"member_id": member_id,
+		"member_data": member.duplicate(true),
+		"expire_day": expire_day
+	})
+
+	# Remove from active roster immediately
+	MemberGenerator.remove_member(member_id)
+	# Sync aggregate count
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+
+	member_banned.emit(member, duration_days)
+	moderation_action_logged.emit(
+		"🔇 " + member.get("username", "成员") + " 被临时封禁 " + str(duration_days) + " 天"
+	)
+	return true
+
+## Called on day advance to check if any temp bans have expired.
+## Restores members whose ban window has passed.
+func check_ban_expirations() -> void:
+	var expired: Array[Dictionary] = []
+	for ban in active_bans:
+		if ban["expire_day"] <= GameState.current_day:
+			expired.append(ban)
+
+	for ban in expired:
+		active_bans.erase(ban)
+		var restored_member: Dictionary = ban["member_data"]
+		# Re-add with the original identity preserved
+		MemberGenerator.members.append(restored_member)
+		if restored_member.get("id", -1) not in MemberGenerator._member_id_pool:
+			MemberGenerator._member_id_pool.append(restored_member["id"])
+		# Keep next_member_id consistent
+		MemberGenerator.next_member_id = max(
+			MemberGenerator.next_member_id,
+			restored_member.get("id", 0) + 1
+		)
+		GameState.member_count = MemberGenerator.get_member_count()
+		GameState.stats_changed.emit()
+		member_ban_expired.emit(restored_member)
+		moderation_action_logged.emit(
+			"🔓 " + restored_member.get("username", "成员") + " 封禁已解除，已恢复"
+		)
+
+## Returns remaining ban days for a member, or -1 if not banned.
+func get_ban_remaining_days(member_id: int) -> int:
+	for ban in active_bans:
+		if ban["member_id"] == member_id:
+			return ban["expire_day"] - GameState.current_day
+	return -1
+
+## Returns true if the given member_id is currently banned.
+func is_banned(member_id: int) -> bool:
+	for ban in active_bans:
+		if ban["member_id"] == member_id:
+			return true
+	return false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Kick (permanent removal)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Kick a member permanently.  No timed return.
+## Returns true if kick was applied.
+func kick_member(member_id: int) -> bool:
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return false
+
+	MemberGenerator.remove_member(member_id)
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+
+	kick_log.append({
+		"member_id": member_id,
+		"username": member.get("username", "成员"),
+		"day": GameState.current_day
+	})
+	member_kicked.emit(member)
+	moderation_action_logged.emit(
+		"🚫 " + member.get("username", "成员") + " 已被踢出群组（永久）"
+	)
+	return true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Invite newcomer
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Invite a brand-new participant with a unique stable identity.
+## Returns the new member Dictionary on success.
+func invite_newcomer() -> Dictionary:
+	var new_member: Dictionary = MemberGenerator.add_member()
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+
+	newcomer_invited.emit(new_member)
+	moderation_action_logged.emit(
+		"🎉 邀请新成员：" + new_member.get("username", "新人")
+	)
+	return new_member
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Open registration (limited-time)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Open registration for REGISTRATION_DURATION_DAYS logical days.
+## Automatically admits join requests while open.
+func open_registration() -> void:
+	registration_open = true
+	registration_expire_day = GameState.current_day + REGISTRATION_DURATION_DAYS
+	registration_opened.emit(REGISTRATION_DURATION_DAYS)
+	moderation_action_logged.emit(
+		"📢 开放注册！持续 " + str(REGISTRATION_DURATION_DAYS) + " 天（截止第 "
+		+ str(registration_expire_day) + " 天）"
+	)
+
+## Returns days remaining in the open-registration window (0 if not open).
+func get_registration_remaining_days() -> int:
+	if not registration_open:
+		return 0
+	return max(0, registration_expire_day - GameState.current_day)
+
+## Check whether registration should close on this day advance.
+func check_registration_expiry() -> void:
+	if registration_open and registration_expire_day <= GameState.current_day:
+		registration_open = false
+		registration_closed.emit()
+		moderation_action_logged.emit("🔒 开放注册已结束")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Join requests
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Simulate a new join request arriving (called by Game.gd or event triggers).
+## Applicant is generated with a unique identity; remains non-active until approved.
+## Returns the request Dictionary.
+func add_join_request() -> Dictionary:
+	# Generate an applicant with a unique identity but do NOT add them to
+	# MemberGenerator.members yet – they are pending, not active.
+	var applicant: Dictionary = MemberGenerator.generate_member()
+
+	_request_id_counter += 1
+	var request_id: String = "req_" + str(_request_id_counter)
+
+	var request: Dictionary = {
+		"request_id": request_id,
+		"applicant": applicant,
+		"request_day": GameState.current_day
+	}
+	join_requests.append(request)
+
+	join_request_received.emit(applicant)
+	moderation_action_logged.emit(
+		"📩 收到加入申请：" + applicant.get("username", "申请人")
+	)
+	return request
+
+## Approve a pending join request by request_id.
+## Admits the applicant exactly once; stale calls after approval are no-ops.
+## Returns true if admitted, false if already admitted or not found.
+func approve_join_request(request_id: String) -> bool:
+	# Duplicate-prevention: already admitted?
+	if request_id in admitted_request_ids:
+		return false
+
+	# Find the pending request
+	var found_idx: int = -1
+	var found_request: Dictionary = {}
+	for i in range(join_requests.size()):
+		if join_requests[i]["request_id"] == request_id:
+			found_idx = i
+			found_request = join_requests[i]
+			break
+
+	if found_idx == -1:
+		return false
+
+	# Remove from queue
+	join_requests.remove_at(found_idx)
+
+	# Mark as admitted (duplicate prevention)
+	admitted_request_ids[request_id] = true
+
+	# Add applicant to the active roster with their stable identity
+	var applicant: Dictionary = found_request["applicant"]
+	MemberGenerator.members.append(applicant)
+	if applicant.get("id", -1) not in MemberGenerator._member_id_pool:
+		MemberGenerator._member_id_pool.append(applicant["id"])
+	MemberGenerator.next_member_id = max(
+		MemberGenerator.next_member_id,
+		applicant.get("id", 0) + 1
+	)
+	# Emit the join signal so UI reacts
+	MemberGenerator.member_joined.emit(applicant)
+
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+
+	join_request_approved.emit(applicant)
+	moderation_action_logged.emit(
+		"✅ 已批准加入：" + applicant.get("username", "申请人")
+	)
+	return true
+
+## Returns true if the given request_id is already admitted (stale path guard).
+func is_request_admitted(request_id: String) -> bool:
+	return request_id in admitted_request_ids
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Day-advance hooks (called by Game.gd after GameState.day_advanced)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Called every logical day advance to process timed moderation state.
+func on_day_advanced() -> void:
+	check_ban_expirations()
+	check_registration_expiry()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Persistence
+# ─────────────────────────────────────────────────────────────────────────────
+
+func get_save_data() -> Dictionary:
+	var admitted_list: Array = admitted_request_ids.keys()
+	return {
+		"active_bans": active_bans.duplicate(true),
+		"kick_log": kick_log.duplicate(true),
+		"registration_open": registration_open,
+		"registration_expire_day": registration_expire_day,
+		"join_requests": join_requests.duplicate(true),
+		"request_id_counter": _request_id_counter,
+		"admitted_request_ids": admitted_list
+	}
+
+func load_save_data(data: Dictionary) -> void:
+	active_bans.clear()
+	for b in data.get("active_bans", []):
+		active_bans.append(b)
+
+	kick_log.clear()
+	for k in data.get("kick_log", []):
+		kick_log.append(k)
+
+	registration_open = data.get("registration_open", false)
+	registration_expire_day = data.get("registration_expire_day", 0)
+
+	join_requests.clear()
+	for jr in data.get("join_requests", []):
+		join_requests.append(jr)
+
+	_request_id_counter = data.get("request_id_counter", 0)
+
+	admitted_request_ids.clear()
+	for rid in data.get("admitted_request_ids", []):
+		admitted_request_ids[rid] = true
+
+func reset() -> void:
+	active_bans.clear()
+	kick_log.clear()
+	registration_open = false
+	registration_expire_day = 0
+	join_requests.clear()
+	_request_id_counter = 0
+	admitted_request_ids.clear()

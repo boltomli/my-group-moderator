@@ -27,13 +27,14 @@ func save_game(slot: int, game_node = null) -> bool:
 		shell_state = game_node.get_shell_save_data()
 
 	var save_data: Dictionary = {
-		"version": "1.3.0",
+		"version": "1.4.0",
 		"timestamp": Time.get_datetime_string_from_system(),
 		"slot": slot,
 		"game_state": GameState.get_save_data(),
 		"members": MemberGenerator.get_members_data(),
 		"achievements": SteamManager.save_achievements_to_save(),
 		"event_state": EventManager.get_save_data(),
+		"moderation_state": ModerationManager.get_save_data(),
 		"shell_state": shell_state
 	}
 	
@@ -93,6 +94,12 @@ func load_game(slot: int) -> bool:
 			"recent_events": []
 		}
 		EventManager.load_save_data(legacy_state)
+	
+	# Restore moderation state (safe-defaults for legacy saves that lack it).
+	if save_data.has("moderation_state"):
+		ModerationManager.load_save_data(save_data["moderation_state"])
+	else:
+		ModerationManager.reset()
 	
 	# Store shell state to be consumed by Game._ready() after scene load.
 	_pending_shell_state = save_data.get("shell_state", {})
