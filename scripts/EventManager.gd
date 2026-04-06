@@ -130,17 +130,35 @@ func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 		prepared["text"] = prepared["text"].replace("{member2}", m2.get("username", "群友"))
 		prepared["member2_id"] = m2.get("id", "")
 	
+	# Assign a stable per-instance identity so repeated occurrences of the same
+	# event template remain separately visible in the feed.  This is distinct from
+	# the template "id" which is shared across all instances of that event type.
+	if not prepared.has("instance_id") or prepared["instance_id"] == "":
+		prepared["instance_id"] = prepared.get("id", "evt") + "_" + str(Time.get_ticks_usec()) + "_" + str(randi())
+	
 	return prepared
 
 func resolve_event(event_id: String, choice_index: int) -> Dictionary:
+	# event_id here may be either an instance_id (new) or a template id (legacy).
+	# We first try to match by instance_id, then fall back to template id to
+	# avoid breaking saves created before per-instance identities were introduced.
 	var event: Dictionary = {}
 	var event_idx: int = -1
 	
 	for i in range(pending_events.size()):
-		if pending_events[i].get("id") == event_id:
+		if pending_events[i].get("instance_id", "") == event_id:
 			event = pending_events[i]
 			event_idx = i
 			break
+	
+	if event.is_empty():
+		# Fallback: match by template id (only used for legacy pending_events that
+		# were loaded from saves written before this fix).
+		for i in range(pending_events.size()):
+			if pending_events[i].get("id") == event_id:
+				event = pending_events[i]
+				event_idx = i
+				break
 	
 	if event.is_empty():
 		return {}

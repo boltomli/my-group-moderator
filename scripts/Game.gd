@@ -152,6 +152,9 @@ func _show_weekly_summary() -> void:
 	_pre_overlay_unresolved_count = _count_unresolved()
 	_pre_overlay_selected_id = selected_feed_id
 	_pre_overlay_pacing = GameState.pacing_mode
+	# Pause automatic progression while the weekly summary is open, matching
+	# the same semantics as urgent-alert overlays.
+	GameState.set_pacing_mode("pause")
 	var summary_scene: PackedScene = load("res://scenes/WeeklySummary.tscn")
 	var summary: Control = summary_scene.instantiate()
 	add_child(summary)
@@ -200,7 +203,10 @@ func _push_feed_event(event_data: Dictionary) -> String:
 		"actionable": true,
 		"resolved": false,
 		"event_data": event_data,
-		"event_id": event_data.get("id", "")
+		"event_id": event_data.get("id", ""),
+		# Store the per-instance identity so deduplication and resolution can use
+		# stable instance IDs rather than shared template IDs.
+		"event_instance_id": event_data.get("instance_id", "")
 	}
 	feed_items.append(entry)
 	_render_feed()
@@ -320,7 +326,12 @@ func _show_selection_context(entry: Dictionary) -> void:
 	var event_data: Dictionary = entry.get("event_data", {})
 	var choices: Array = event_data.get("choices", [])
 	var captured_entry_id: String = entry["id"]
-	var captured_event_id: String = entry.get("event_id", "")
+	# Prefer per-instance identity for resolution so repeated instances of the
+	# same template are resolved independently.  Fall back to template id for
+	# legacy entries that predate per-instance IDs.
+	var captured_resolve_id: String = entry.get("event_instance_id", "")
+	if captured_resolve_id == "":
+		captured_resolve_id = entry.get("event_id", "")
 
 	for i in range(choices.size()):
 		var choice: Dictionary = choices[i]
@@ -329,7 +340,7 @@ func _show_selection_context(entry: Dictionary) -> void:
 		btn.add_theme_font_size_override("font_size", 12)
 		var captured_i: int = i
 		btn.pressed.connect(func():
-			_on_choice_selected(captured_entry_id, captured_event_id, captured_i)
+			_on_choice_selected(captured_entry_id, captured_resolve_id, captured_i)
 		)
 		selection_choices.add_child(btn)
 
@@ -382,18 +393,32 @@ func _clear_selection_panel() -> void:
 func _refresh_feed_from_pending() -> void:
 	var pending: Array[Dictionary] = EventManager.get_pending_events()
 
-	# Determine which event IDs are already in the feed (actionable, unresolved)
-	var existing_event_ids: Dictionary = {}
+	# Deduplicate by per-instance identity (instance_id) so that repeated
+	# occurrences of the same event template each get their own feed entry.
+	# Fall back to template id for legacy pending items that predate this fix.
+	var existing_instance_ids: Dictionary = {}
 	for entry in feed_items:
 		if entry.get("actionable", false) and not entry.get("resolved", false):
-			var eid: String = entry.get("event_id", "")
-			if eid != "":
-				existing_event_ids[eid] = true
+			var iid: String = entry.get("event_instance_id", "")
+			if iid != "":
+				existing_instance_ids[iid] = true
+			else:
+				# Legacy entry without instance_id – key by template id to avoid
+				# double-adding it on the first refresh after upgrade.
+				var eid: String = entry.get("event_id", "")
+				if eid != "":
+					existing_instance_ids["__legacy__" + eid] = true
 
 	for pe in pending:
-		var eid: String = pe.get("id", "")
-		if eid not in existing_event_ids:
-			_push_feed_event(pe)
+		var iid: String = pe.get("instance_id", "")
+		if iid != "" and iid in existing_instance_ids:
+			continue
+		if iid == "":
+			# Legacy pending item without instance_id: fall back to template id.
+			var eid: String = pe.get("id", "")
+			if ("__legacy__" + eid) in existing_instance_ids:
+				continue
+		_push_feed_event(pe)
 
 func _on_inbox_updated() -> void:
 	_refresh_feed_from_pending()
@@ -532,6 +557,9 @@ func load_shell_save_data(data: Dictionary) -> void:
 			entry["event_data"] = raw["event_data"]
 		if raw.has("event_id"):
 			entry["event_id"] = raw["event_id"]
+		# Restore per-instance identity if present (new field after this fix).
+		if raw.has("event_instance_id"):
+			entry["event_instance_id"] = raw["event_instance_id"]
 		feed_items.append(entry)
 
 	_render_feed()
