@@ -162,3 +162,21 @@ func get_pending_events() -> Array[Dictionary]:
 
 func add_custom_event(event_data: Dictionary) -> void:
 	events_pool.append(event_data)
+
+func get_save_data() -> Dictionary:
+	return {
+		"pending_events": pending_events.duplicate(true),
+		"delayed_consequences": delayed_consequences.duplicate(true),
+		"recent_events": recent_events.duplicate()
+	}
+
+func load_save_data(data: Dictionary) -> void:
+	pending_events.clear()
+	for pe in data.get("pending_events", []):
+		pending_events.append(pe)
+	delayed_consequences.clear()
+	for dc in data.get("delayed_consequences", []):
+		delayed_consequences.append(dc)
+	recent_events.clear()
+	for re in data.get("recent_events", []):
+		recent_events.append(re)

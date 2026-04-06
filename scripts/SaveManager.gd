@@ -18,13 +18,13 @@ func get_save_path(slot: int) -> String:
 
 func save_game(slot: int) -> bool:
 	var save_data: Dictionary = {
-		"version": "1.0.0",
+		"version": "1.1.0",
 		"timestamp": Time.get_datetime_string_from_system(),
 		"slot": slot,
 		"game_state": GameState.get_save_data(),
 		"members": MemberGenerator.get_members_data(),
 		"achievements": SteamManager.save_achievements_to_save(),
-		"event_history": EventManager.get_pending_events()
+		"event_state": EventManager.get_save_data()
 	}
 	
 	var save_file: FileAccess = FileAccess.open(get_save_path(slot), FileAccess.WRITE)
@@ -67,6 +67,17 @@ func load_game(slot: int) -> bool:
 	
 	if save_data.has("achievements"):
 		SteamManager.load_achievements_from_save(save_data["achievements"])
+	
+	if save_data.has("event_state"):
+		EventManager.load_save_data(save_data["event_state"])
+	elif save_data.has("event_history"):
+		# Legacy save compatibility: restore pending events from old format
+		var legacy_state: Dictionary = {
+			"pending_events": save_data["event_history"],
+			"delayed_consequences": [],
+			"recent_events": []
+		}
+		EventManager.load_save_data(legacy_state)
 	
 	current_slot = slot
 	return true

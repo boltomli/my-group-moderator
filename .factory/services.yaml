@@ -1,0 +1,8 @@
+commands:
+  install: powershell -NoProfile -Command "Write-Output 'No install step required for this Godot project.'"
+  typecheck: godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose
+  build: godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose
+  test: godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose
+  lint: godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose
+
+services: {}
