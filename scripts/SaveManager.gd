@@ -27,7 +27,7 @@ func save_game(slot: int, game_node = null) -> bool:
 		shell_state = game_node.get_shell_save_data()
 
 	var save_data: Dictionary = {
-		"version": "1.4.0",
+		"version": "1.5.0",
 		"timestamp": Time.get_datetime_string_from_system(),
 		"slot": slot,
 		"game_state": GameState.get_save_data(),

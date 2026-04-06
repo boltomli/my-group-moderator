@@ -92,6 +92,12 @@ var _pre_overlay_unresolved_count: int = 0
 var _pre_overlay_selected_id: String = ""
 var _pre_overlay_pacing: String = ""
 
+# ── Overlay-save normalization flag ──────────────────────────────────────────
+# If true, the save was made while an overlay was open; on load, we should
+# restore the pre-overlay pacing (not keep the paused overlay pacing).
+# Persisted in shell_state so the load path knows to apply the correction.
+var _saved_during_overlay: bool = false
+
 func _ready() -> void:
 	_connect_signals()
 	_sync_pacing_buttons()
@@ -203,6 +209,8 @@ func _show_weekly_summary() -> void:
 	_pre_overlay_unresolved_count = _count_unresolved()
 	_pre_overlay_selected_id = selected_feed_id
 	_pre_overlay_pacing = GameState.pacing_mode
+	# Mark that an overlay is active so save/load normalization can correct pacing.
+	_saved_during_overlay = true
 	# Pause automatic progression while the weekly summary is open, matching
 	# the same semantics as urgent-alert overlays.
 	GameState.set_pacing_mode("pause")
@@ -214,9 +222,12 @@ func _show_weekly_summary() -> void:
 		summary.dismissed.connect(_on_overlay_dismissed)
 
 func _on_overlay_dismissed() -> void:
+	# Overlay closed – clear the "saved during overlay" flag.
+	_saved_during_overlay = false
 	# Restore pacing mode that was active before the overlay.
 	if _pre_overlay_pacing != "":
 		GameState.set_pacing_mode(_pre_overlay_pacing)
+	_pre_overlay_pacing = ""
 	_sync_pacing_buttons()
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1004,6 +1015,8 @@ func _on_urgent_alert(alert_type: String, message: String) -> void:
 	_pre_overlay_unresolved_count = _count_unresolved()
 	_pre_overlay_selected_id = selected_feed_id
 	_pre_overlay_pacing = GameState.pacing_mode
+	# Mark that an overlay is active so save/load normalization can correct pacing.
+	_saved_during_overlay = true
 	# Pause progression while the urgent alert is visible.
 	GameState.set_pacing_mode("pause")
 	var alert_scene: PackedScene = load("res://scenes/UrgentAlert.tscn")
@@ -1038,9 +1051,18 @@ func get_shell_save_data() -> Dictionary:
 		"dm_counterpart": dm_counterpart,
 		"dm_active_member_id": dm_active_member_id,
 		"dm_threads": dm_threads.duplicate(true),
-		"feed_id_counter": _feed_id_counter
+		"feed_id_counter": _feed_id_counter,
+		# Overlay normalization: persist whether an overlay was active at save time
+		# and what the pre-overlay pacing was, so load can restore correctly.
+		"saved_during_overlay": _saved_during_overlay,
+		"pre_overlay_pacing": _pre_overlay_pacing,
+		# Persist roster selection so it can be restored after reload.
+		"selected_roster_member_id": selected_roster_member_id
 	}
 
+## Restore shell-local state from a previously saved snapshot.
+## Safe to call with an empty or legacy dictionary (all fields default gracefully).
+func load_shell_save_data(data: Dictionary) -> void:
 ## Restore shell-local state from a previously saved snapshot.
 ## Safe to call with an empty or legacy dictionary (all fields default gracefully).
 func load_shell_save_data(data: Dictionary) -> void:
@@ -1087,6 +1109,26 @@ func load_shell_save_data(data: Dictionary) -> void:
 		if raw.has("event_instance_id"):
 			entry["event_instance_id"] = raw["event_instance_id"]
 		feed_items.append(entry)
+
+	# Restore roster selection if the member is still active.
+	var saved_roster_selection: int = data.get("selected_roster_member_id", -1)
+	if saved_roster_selection != -1:
+		var m: Dictionary = MemberGenerator.get_member(saved_roster_selection)
+		selected_roster_member_id = saved_roster_selection if not m.is_empty() else -1
+	else:
+		selected_roster_member_id = -1
+
+	# ── Overlay normalization on load ─────────────────────────────────────────
+	# If the save was made while an overlay was open, the overlay is gone after
+	# load but the pre-overlay pacing should be restored instead of keeping the
+	# overlay-induced "pause" that was written into GameState.pacing_mode.
+	_saved_during_overlay = data.get("saved_during_overlay", false)
+	_pre_overlay_pacing = data.get("pre_overlay_pacing", "")
+	if _saved_during_overlay and _pre_overlay_pacing != "":
+		# Restore the pacing that was active BEFORE the overlay interrupted it.
+		GameState.set_pacing_mode(_pre_overlay_pacing)
+		_saved_during_overlay = false
+		_pre_overlay_pacing = ""
 
 	_render_feed()
 	_refresh_dm_pane()
