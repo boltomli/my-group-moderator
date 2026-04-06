@@ -30,6 +30,7 @@ None.
    - keep the gameplay flow inside `Game.tscn` unless the feature explicitly requires an overlay
    - preserve the three-pane shell intent
    - ensure selection state and visible feedback stay synchronized with the underlying state
+   - when rewriting `.tscn` files substantially, replace the full scene content and verify the final file does not contain duplicated leftover content from partial edits
 6. For progression work:
    - route automatic and manual advancement semantics through one authoritative progression path
    - do not scatter day advancement across unrelated handlers

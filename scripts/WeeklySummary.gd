@@ -8,6 +8,7 @@ extends Control
 @onready var verdict: Label = $SummaryPanel/Verdict
 
 signal continued
+signal dismissed  # alias emitted alongside continued so Game.gd can connect to dismissed
 
 func _ready() -> void:
 	_populate_summary()
@@ -35,4 +36,5 @@ func _get_verdict() -> String:
 
 func _on_continue_pressed() -> void:
 	continued.emit()
+	dismissed.emit()
 	queue_free()

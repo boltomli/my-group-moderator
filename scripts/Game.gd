@@ -67,9 +67,19 @@ func _ready() -> void:
 	_sync_pacing_buttons()
 	_update_stats_bar()
 	_refresh_roster()
-	_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
-	# Surface initial day events so the first day is not blank.
-	_surface_new_day_events()
+	# Restore persisted shell state if a save slot is active and has shell data.
+	var shell_data: Dictionary = SaveManager.get_shell_state()
+	if not shell_data.is_empty():
+		load_shell_save_data(shell_data)
+		# Overlay dismissal normalization: if saved while an overlay was open,
+		# the overlay is gone on reload but the underlying shell context is intact.
+		if feed_items.is_empty():
+			_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
+			_surface_new_day_events()
+	else:
+		_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
+		# Surface initial day events so the first day is not blank.
+		_surface_new_day_events()
 
 func _process(delta: float) -> void:
 	# Route auto-progression through the single authoritative path in GameState.
@@ -458,10 +468,18 @@ func _on_urgent_alert(alert_type: String, message: String) -> void:
 		"member_count": "⚠ 成员危机",
 		"morale": "⚠ 士气崩溃"
 	}
+	# Capture shell context before overlay opens.
+	_pre_overlay_unresolved_count = _count_unresolved()
+	_pre_overlay_selected_id = selected_feed_id
+	_pre_overlay_pacing = GameState.pacing_mode
+	# Pause progression while the urgent alert is visible.
+	GameState.set_pacing_mode("pause")
 	var alert_scene: PackedScene = load("res://scenes/UrgentAlert.tscn")
 	var alert: Control = alert_scene.instantiate()
 	add_child(alert)
 	alert.setup(titles.get(alert_type, "⚠ 紧急警报"), message)
+	if alert.has_signal("dismissed"):
+		alert.dismissed.connect(_on_overlay_dismissed)
 
 func _on_game_over(reason: String) -> void:
 	_save_game()
@@ -473,11 +491,67 @@ func _on_golden_era() -> void:
 	_show_notification("黄金时代！你的群组达到了巅峰！")
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Shell state persistence
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Return a serializable snapshot of all shell-local state.
+func get_shell_save_data() -> Dictionary:
+	# Convert resolved_ids Dictionary keys to an Array for JSON round-trip safety.
+	var resolved_list: Array = resolved_ids.keys()
+	return {
+		"feed_items": feed_items.duplicate(true),
+		"selected_feed_id": selected_feed_id,
+		"resolved_ids": resolved_list,
+		"dm_counterpart": dm_counterpart,
+		"feed_id_counter": _feed_id_counter
+	}
+
+## Restore shell-local state from a previously saved snapshot.
+## Safe to call with an empty or legacy dictionary (all fields default gracefully).
+func load_shell_save_data(data: Dictionary) -> void:
+	_feed_id_counter = data.get("feed_id_counter", 0)
+	selected_feed_id = data.get("selected_feed_id", "")
+	dm_counterpart = data.get("dm_counterpart", "")
+
+	# Restore resolved_ids set from the saved list.
+	resolved_ids.clear()
+	for rid in data.get("resolved_ids", []):
+		resolved_ids[rid] = true
+
+	# Restore feed items, ensuring each entry has all expected keys.
+	feed_items.clear()
+	for raw in data.get("feed_items", []):
+		var entry: Dictionary = {
+			"id": raw.get("id", _next_feed_id()),
+			"type": raw.get("type", "system"),
+			"text": raw.get("text", ""),
+			"actionable": raw.get("actionable", false),
+			"resolved": raw.get("resolved", false)
+		}
+		if raw.has("event_data"):
+			entry["event_data"] = raw["event_data"]
+		if raw.has("event_id"):
+			entry["event_id"] = raw["event_id"]
+		feed_items.append(entry)
+
+	_render_feed()
+
+	# Restore selection panel if a selected item still exists in the feed.
+	if selected_feed_id != "":
+		for entry in feed_items:
+			if entry["id"] == selected_feed_id and entry.get("actionable", false) and not entry.get("resolved", false):
+				_show_selection_context(entry)
+				return
+		# Selected item no longer actionable/present – clear panel.
+		selected_feed_id = ""
+		_clear_selection_panel()
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Persistence
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _save_game() -> void:
-	SaveManager.auto_save()
+	SaveManager.auto_save(self)
 
 func _on_menu_pressed() -> void:
 	var menu_scene: PackedScene = load("res://scenes/GameMenu.tscn")
