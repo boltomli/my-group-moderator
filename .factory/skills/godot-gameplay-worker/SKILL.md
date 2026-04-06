@@ -24,7 +24,7 @@ None.
 
 1. Read `mission.md`, `AGENTS.md`, `.factory/library/architecture.md`, `.factory/library/environment.md`, and `.factory/library/user-testing.md` before editing code.
 2. Inspect the exact scene/script files that own the feature. Match the repo’s existing GDScript and scene structure style.
-3. If the feature can be covered with a lightweight deterministic runtime harness or fixture without introducing a full new test framework, add that verification first. If not feasible, note why in the handoff and use runtime validation instead. The user explicitly deferred automated test-framework setup for this mission.
+3. If the feature can be covered with a lightweight deterministic runtime harness or fixture without introducing a full new test framework, add that verification first. Prefer Godot/GDScript-based headless verifier scenes/scripts in this repo because `python3` is not reliable in the current Windows environment. If a harness is not feasible, note why in the handoff and use runtime validation instead. The user explicitly deferred automated test-framework setup for this mission.
 4. Implement the feature by keeping canonical gameplay state in autoload/domain scripts, not only in scene-local labels or transient nodes.
 5. For UI work:
    - keep the gameplay flow inside `Game.tscn` unless the feature explicitly requires an overlay

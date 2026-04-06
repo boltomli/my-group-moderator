@@ -3,12 +3,21 @@ extends Node
 signal event_triggered(event_data: Dictionary)
 signal event_resolved
 signal inbox_updated
+signal delayed_consequence_fired(outcome: Dictionary)
 
 var events_pool: Array[Dictionary] = []
 var recent_events: Array[String] = []
 var pending_events: Array[Dictionary] = []
 var delayed_consequences: Array[Dictionary] = []
 var cooldown_days: int = 30
+
+# ── Cadence configuration ─────────────────────────────────────────────────────
+# Target 2-4 new actionable items surfaced per logical day at baseline.
+const MIN_ITEMS_PER_DAY: int = 2
+const MAX_ITEMS_PER_DAY: int = 4
+
+# How many items we have already surfaced in the current logical day.
+# Owned by GameState._items_surfaced_today; accessed via GameState.
 
 var _event_file_loaded: bool = false
 
@@ -92,7 +101,19 @@ func trigger_random_event(members: Array) -> Dictionary:
 	pending_events.append(event_data)
 	inbox_updated.emit()
 	event_triggered.emit(event_data)
+	GameState.on_item_surfaced()
 	return event_data
+
+# Surface the 2-4 actionable items for the start of a new logical day.
+# Called from Game.gd when a day advances under auto-progression.
+func surface_day_events(members: Array) -> int:
+	var target_count: int = randi_range(MIN_ITEMS_PER_DAY, MAX_ITEMS_PER_DAY)
+	var surfaced: int = 0
+	for _i in range(target_count):
+		var ev: Dictionary = trigger_random_event(members)
+		if not ev.is_empty():
+			surfaced += 1
+	return surfaced
 
 func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 	var prepared: Dictionary = event.duplicate(true)
@@ -153,9 +174,13 @@ func check_delayed_consequences() -> void:
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 			triggered.append(consequence)
+			delayed_consequence_fired.emit(outcome)
 	
 	for t in triggered:
 		delayed_consequences.erase(t)
+	
+	if triggered.size() > 0:
+		inbox_updated.emit()
 
 func get_pending_events() -> Array[Dictionary]:
 	return pending_events

@@ -8,6 +8,11 @@ extends Control
 @onready var reputation_stat: Label = $TopBar/StatsBar/ReputationStat
 @onready var activity_stat: Label = $TopBar/StatsBar/ActivityStat
 
+# ── Pacing controls ───────────────────────────────────────────────────────────
+@onready var btn_pause: Button = $TopBar/PacingBar/BtnPause
+@onready var btn_normal: Button = $TopBar/PacingBar/BtnNormal
+@onready var btn_fast: Button = $TopBar/PacingBar/BtnFast
+
 # ── Left pane – pinned / rules ────────────────────────────────────────────────
 @onready var pinned_content: Label = $MainSplit/LeftPane/PinnedPanel/PinnedContent
 @onready var rules_content: Label = $MainSplit/LeftPane/RulesPanel/RulesContent
@@ -51,19 +56,34 @@ var dm_counterpart: String = ""
 # ── Feed item ID counter ──────────────────────────────────────────────────────
 var _feed_id_counter: int = 0
 
+# ── Overlay context preservation ─────────────────────────────────────────────
+# These capture shell state before an overlay opens so we can verify no reset.
+var _pre_overlay_unresolved_count: int = 0
+var _pre_overlay_selected_id: String = ""
+var _pre_overlay_pacing: String = ""
+
 func _ready() -> void:
 	_connect_signals()
+	_sync_pacing_buttons()
 	_update_stats_bar()
 	_refresh_roster()
 	_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
-	_push_feed_idle()
+	# Surface initial day events so the first day is not blank.
+	_surface_new_day_events()
+
+func _process(delta: float) -> void:
+	# Route auto-progression through the single authoritative path in GameState.
+	if GameState.is_game_active:
+		GameState.tick_pacing(delta)
 
 func _connect_signals() -> void:
 	GameState.stats_changed.connect(_on_stats_changed)
 	GameState.day_advanced.connect(_on_day_advanced)
 	GameState.game_over.connect(_on_game_over)
 	GameState.golden_era_achieved.connect(_on_golden_era)
+	GameState.pacing_changed.connect(_on_pacing_changed)
 	EventManager.inbox_updated.connect(_on_inbox_updated)
+	EventManager.delayed_consequence_fired.connect(_on_delayed_consequence_fired)
 	NotificationManager.urgent_alert.connect(_on_urgent_alert)
 	MemberGenerator.member_joined.connect(_on_member_joined)
 	MemberGenerator.member_left.connect(_on_member_left)
@@ -84,6 +104,28 @@ func _on_stats_changed() -> void:
 	_update_stats_bar()
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Pacing controls
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _sync_pacing_buttons() -> void:
+	var mode: String = GameState.pacing_mode
+	btn_pause.button_pressed = (mode == "pause")
+	btn_normal.button_pressed = (mode == "normal")
+	btn_fast.button_pressed = (mode == "fast")
+
+func _on_pacing_pause_pressed() -> void:
+	GameState.set_pacing_mode("pause")
+
+func _on_pacing_normal_pressed() -> void:
+	GameState.set_pacing_mode("normal")
+
+func _on_pacing_fast_pressed() -> void:
+	GameState.set_pacing_mode("fast")
+
+func _on_pacing_changed(_mode: String) -> void:
+	_sync_pacing_buttons()
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day advancement
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -92,17 +134,37 @@ func _on_day_advanced(new_day: int) -> void:
 	_save_game()
 	if new_day % 7 == 0:
 		_show_weekly_summary()
-	# Surface new pending events into the feed
-	_refresh_feed_from_pending()
+	# Surface a fresh batch of actionable items for the new day.
+	_surface_new_day_events()
 
 func _show_weekly_summary() -> void:
+	# Capture shell context before the overlay opens.
+	_pre_overlay_unresolved_count = _count_unresolved()
+	_pre_overlay_selected_id = selected_feed_id
+	_pre_overlay_pacing = GameState.pacing_mode
 	var summary_scene: PackedScene = load("res://scenes/WeeklySummary.tscn")
 	var summary: Control = summary_scene.instantiate()
 	add_child(summary)
+	# When the summary is dismissed, restore pacing to what it was.
+	if summary.has_signal("dismissed"):
+		summary.dismissed.connect(_on_overlay_dismissed)
+
+func _on_overlay_dismissed() -> void:
+	# Restore pacing mode that was active before the overlay.
+	if _pre_overlay_pacing != "":
+		GameState.set_pacing_mode(_pre_overlay_pacing)
+	_sync_pacing_buttons()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Feed management
 # ─────────────────────────────────────────────────────────────────────────────
+
+func _count_unresolved() -> int:
+	var count: int = 0
+	for entry in feed_items:
+		if entry.get("actionable", false) and not entry.get("resolved", false):
+			count += 1
+	return count
 
 func _next_feed_id() -> String:
 	_feed_id_counter += 1
@@ -147,6 +209,24 @@ func _push_admin_log(text: String) -> void:
 	lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	admin_log.add_child(lbl)
+
+# Surface a batch of new events for the start of a logical day.
+# Uses EventManager.surface_day_events for 2-4 baseline cadence.
+# No-item interval: if no events are generated, still shows idle safely.
+func _surface_new_day_events() -> void:
+	var members: Array = MemberGenerator.get_members_data()
+	var count: int = EventManager.surface_day_events(members)
+	if count == 0:
+		# Safe no-item interval: still advance normally, show idle state.
+		if not _has_unresolved_events():
+			_push_feed_idle()
+	# Feed will be refreshed via inbox_updated → _on_inbox_updated.
+
+func _has_unresolved_events() -> bool:
+	for entry in feed_items:
+		if entry.get("actionable", false) and not entry.get("resolved", false):
+			return true
+	return false
 
 func _render_feed() -> void:
 	for child in feed_list.get_children():
@@ -265,8 +345,9 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 
-	# Advance day
-	GameState.advance_day()
+	# Do NOT advance the day here – multiple items can be resolved within
+	# one logical day without triggering duplicate day decay.
+	# Day advancement is handled exclusively by the pacing timer in GameState.
 
 	# Reset selection panel to idle
 	_clear_selection_panel()
@@ -275,10 +356,12 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 	_render_feed()
 
 	# Push resolution note to admin log
-	_push_admin_log("Day " + str(GameState.current_day - 1) + ": 处理完成事项")
+	_push_admin_log("Day " + str(GameState.current_day) + ": 处理完成事项")
 
-	# Refresh
-	_refresh_feed_from_pending()
+	# If all unresolved items are gone, show idle state (no new surfacing here;
+	# next day's auto-progression will surface a fresh batch).
+	if not _has_unresolved_events():
+		_push_feed_idle()
 
 func _clear_selection_panel() -> void:
 	selection_title.text = "💬 等待选择事项..."
@@ -297,30 +380,20 @@ func _refresh_feed_from_pending() -> void:
 			if eid != "":
 				existing_event_ids[eid] = true
 
-	var added: int = 0
 	for pe in pending:
 		var eid: String = pe.get("id", "")
 		if eid not in existing_event_ids:
 			_push_feed_event(pe)
-			added += 1
-
-	# If nothing actionable unresolved remains, show idle
-	var has_unresolved: bool = false
-	for entry in feed_items:
-		if entry.get("actionable", false) and not entry.get("resolved", false):
-			has_unresolved = true
-			break
-
-	if not has_unresolved:
-		# Trigger a new event via the old mechanism
-		var members: Array = MemberGenerator.get_members_data()
-		var new_event: Dictionary = EventManager.trigger_random_event(members)
-		if new_event.is_empty():
-			_push_feed_idle()
-		# If not empty, inbox_updated signal will call _on_inbox_updated which calls _refresh_feed_from_pending again
 
 func _on_inbox_updated() -> void:
 	_refresh_feed_from_pending()
+
+# Handle a delayed consequence becoming visible in the feed.
+func _on_delayed_consequence_fired(outcome: Dictionary) -> void:
+	var stat: String = outcome.get("stat", "")
+	var amount: int = outcome.get("amount", 0)
+	var sign_str: String = "+" if amount >= 0 else ""
+	_push_feed_system("⏰ 延迟影响触发: " + stat + " " + sign_str + str(amount))
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Roster pane

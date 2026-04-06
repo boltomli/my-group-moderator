@@ -89,7 +89,7 @@ text = "群等级: Lv.1"
 layout_mode = 1
 offset_left = 210.0
 offset_top = 8.0
-offset_right = 780.0
+offset_right = 680.0
 offset_bottom = 52.0
 theme_override_constants/separation = 20
 
@@ -112,6 +112,46 @@ text = "声望: 50"
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "活跃: 40"
+
+[node name="PacingBar" type="HBoxContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -310.0
+offset_top = 8.0
+offset_right = -100.0
+offset_bottom = -8.0
+grow_horizontal = 0
+theme_override_constants/separation = 4
+
+[node name="PacingLabel" type="Label" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "速度:"
+vertical_alignment = 1
+
+[node name="BtnPause" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "⏸ 暂停"
+toggle_mode = true
+
+[node name="BtnNormal" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "▶ 正常"
+toggle_mode = true
+button_pressed = true
+
+[node name="BtnFast" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "⏩ 加速"
+toggle_mode = true
 
 [node name="MenuBtn" type="Button" parent="TopBar"]
 layout_mode = 1
@@ -416,5 +456,8 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 text = "重新开始"
 
 [connection signal="pressed" from="TopBar/MenuBtn" to="." method="_on_menu_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnPause" to="." method="_on_pacing_pause_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnNormal" to="." method="_on_pacing_normal_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnFast" to="." method="_on_pacing_fast_pressed"]
 [connection signal="pressed" from="GameOverPanel/RestartBtn" to="." method="_on_restart_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMSendBtn" to="." method="_on_dm_send_pressed"]

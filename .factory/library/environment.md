@@ -31,3 +31,5 @@ Environment variables, external dependencies, and setup notes for this mission.
 - No database, API server, or external network service is required
 - Validation for this mission is local Godot runtime validation only
 - The user explicitly deferred automated test-framework setup for now
+- `python3` in this environment is a Windows Store stub and is not reliable for worker verification scripts
+- Prefer Godot/GDScript-based headless verifier scenes/scripts for feature validation in this mission

@@ -18,7 +18,7 @@ func get_save_path(slot: int) -> String:
 
 func save_game(slot: int) -> bool:
 	var save_data: Dictionary = {
-		"version": "1.1.0",
+		"version": "1.2.0",
 		"timestamp": Time.get_datetime_string_from_system(),
 		"slot": slot,
 		"game_state": GameState.get_save_data(),
