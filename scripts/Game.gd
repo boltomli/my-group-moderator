@@ -83,6 +83,17 @@ var dm_active_member_id: int = -1
 # Value: Array of { text, sender, day }
 var dm_threads: Dictionary = {}
 
+# ── Admin log buffer ──────────────────────────────────────────────────────────
+# _admin_log_entries: chronological shared admin/moderation log that accumulates
+# ALL admin-log events, even while a DM thread is open.
+# When no DM is active, these entries are rendered in admin_log.
+# When a DM is active, entries queue here and become visible after DM closes.
+# Structure: Array of { text: String, day: int }
+var _admin_log_entries: Array[Dictionary] = []
+
+# Maximum number of admin log entries to keep (oldest get trimmed).
+const ADMIN_LOG_MAX_ENTRIES: int = 100
+
 # ── Feed item ID counter ──────────────────────────────────────────────────────
 var _feed_id_counter: int = 0
 
@@ -824,13 +835,14 @@ func _open_dm_context(member_id: int) -> void:
 	_refresh_dm_pane()
 	_update_dm_actions_state()
 
-## Refresh the AdminLog area to show the current DM thread.
+## Refresh the AdminLog area to show either the active DM thread or the
+## background admin/moderation history.
 ## Does NOT touch feed_items, resolved_ids, selected_feed_id, or notifications.
 func _refresh_dm_pane() -> void:
 	# Update counterpart label
 	if dm_counterpart_label != null:
 		if dm_active_member_id == -1:
-			dm_counterpart_label.text = "（未开启私聊）"
+			dm_counterpart_label.text = "（管理日志）"
 			dm_counterpart_label.modulate = Color(0.6, 0.7, 0.9, 1.0)
 		else:
 			var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
@@ -838,20 +850,31 @@ func _refresh_dm_pane() -> void:
 			dm_counterpart_label.text = "💬 与 " + name + " 的私聊"
 			dm_counterpart_label.modulate = Color(0.5, 1.0, 0.8, 1.0)
 
-	# Re-render the thread messages in admin_log
+	# Re-render the admin log area
 	if admin_log == null:
 		return
 	for child in admin_log.get_children():
 		child.queue_free()
 
 	if dm_active_member_id == -1:
-		# No thread open: show general admin log placeholder
-		var placeholder: Label = Label.new()
-		placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
-		placeholder.add_theme_font_size_override("font_size", 11)
-		placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
-		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		admin_log.add_child(placeholder)
+		# No DM thread open: show the shared admin/moderation history log.
+		# This includes any entries that accumulated while a DM was open.
+		if _admin_log_entries.is_empty():
+			var placeholder: Label = Label.new()
+			placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
+			placeholder.add_theme_font_size_override("font_size", 11)
+			placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
+			placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			admin_log.add_child(placeholder)
+		else:
+			# Render buffered admin log entries (most recent ADMIN_LOG_MAX_ENTRIES).
+			for entry in _admin_log_entries:
+				var lbl: Label = Label.new()
+				lbl.text = entry.get("text", "")
+				lbl.add_theme_font_size_override("font_size", 11)
+				lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				admin_log.add_child(lbl)
 		return
 
 	# Show thread messages for the active counterpart
@@ -975,26 +998,32 @@ func _close_dm_if_counterpart_left(member_id: int) -> void:
 		_refresh_dm_pane()
 		_update_dm_actions_state()
 
-## Adds a log entry to the admin log area (replaces old _push_admin_log which
-## added to a shared VBoxContainer that is now used for DM thread display).
-## When a DM is active, we instead append to the DM thread as a system note.
-## When no DM is active, we append directly to admin_log.
+## Adds a log entry to the shared admin/moderation history buffer.
+## Entries are ALWAYS recorded regardless of whether a DM thread is open.
+## When no DM thread is open, the entry is immediately rendered in admin_log.
+## When a DM thread is open, the entry queues in _admin_log_entries and
+## becomes visible in admin_log once the DM is closed (background preservation).
 func _push_admin_log(text: String) -> void:
-	if admin_log == null:
-		return
-	# If a DM thread is open, moderation log entries won't clobber the thread.
-	# They are added as a separate label ONLY when no thread is active.
-	if dm_active_member_id != -1:
-		# Don't add moderation log entries into the DM thread view.
-		# Just push them as feed system entries instead.
-		# (The thread is reserved for counterpart-specific messages.)
-		return
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	admin_log.add_child(lbl)
+	# Always append to the shared admin history buffer (never drop).
+	var entry: Dictionary = {
+		"text": text,
+		"day": GameState.current_day
+	}
+	_admin_log_entries.append(entry)
+	# Trim oldest entries if the buffer exceeds the cap.
+	while _admin_log_entries.size() > ADMIN_LOG_MAX_ENTRIES:
+		_admin_log_entries.pop_front()
+
+	# If no DM is open, render immediately in admin_log.
+	# If DM is open, skip rendering here – _refresh_dm_pane handles the DM view.
+	# The queued entries will be shown after the DM is closed.
+	if dm_active_member_id == -1 and admin_log != null:
+		var lbl: Label = Label.new()
+		lbl.text = text
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(lbl)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Notifications / overlays
@@ -1057,12 +1086,12 @@ func get_shell_save_data() -> Dictionary:
 		"saved_during_overlay": _saved_during_overlay,
 		"pre_overlay_pacing": _pre_overlay_pacing,
 		# Persist roster selection so it can be restored after reload.
-		"selected_roster_member_id": selected_roster_member_id
+		"selected_roster_member_id": selected_roster_member_id,
+		# Persist the shared admin/moderation log buffer so history is not lost
+		# across save/load, even entries that arrived while DM was open.
+		"admin_log_entries": _admin_log_entries.duplicate(true)
 	}
 
-## Restore shell-local state from a previously saved snapshot.
-## Safe to call with an empty or legacy dictionary (all fields default gracefully).
-func load_shell_save_data(data: Dictionary) -> void:
 ## Restore shell-local state from a previously saved snapshot.
 ## Safe to call with an empty or legacy dictionary (all fields default gracefully).
 func load_shell_save_data(data: Dictionary) -> void:
@@ -1129,6 +1158,16 @@ func load_shell_save_data(data: Dictionary) -> void:
 		GameState.set_pacing_mode(_pre_overlay_pacing)
 		_saved_during_overlay = false
 		_pre_overlay_pacing = ""
+
+	# ── Restore admin log buffer ──────────────────────────────────────────────
+	# Legacy saves without "admin_log_entries" get an empty buffer (safe default).
+	_admin_log_entries.clear()
+	var raw_admin_log: Array = data.get("admin_log_entries", [])
+	for raw_entry in raw_admin_log:
+		_admin_log_entries.append({
+			"text": raw_entry.get("text", ""),
+			"day": raw_entry.get("day", 0)
+		})
 
 	_render_feed()
 	_refresh_dm_pane()
