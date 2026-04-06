@@ -161,15 +161,20 @@ func kick_member(member_id: int) -> bool:
 # ─────────────────────────────────────────────────────────────────────────────
 
 ## Invite a brand-new participant with a unique stable identity.
+## Applies an immediate gameplay-stat effect (activity +3, morale +2) alongside
+## roster and member-count updates, exactly once per invite action.
 ## Returns the new member Dictionary on success.
 func invite_newcomer() -> Dictionary:
 	var new_member: Dictionary = MemberGenerator.add_member()
 	GameState.member_count = MemberGenerator.get_member_count()
-	GameState.stats_changed.emit()
+	# Immediate stat effect: a new invitation boosts group activity and morale.
+	# Clamped by GameState.modify_stat; fires exactly once per call.
+	GameState.modify_stat("activity", 3)
+	GameState.modify_stat("morale", 2)
 
 	newcomer_invited.emit(new_member)
 	moderation_action_logged.emit(
-		"🎉 邀请新成员：" + new_member.get("username", "新人")
+		"🎉 邀请新成员：" + new_member.get("username", "新人") + "（活跃+3，士气+2）"
 	)
 	return new_member
 
@@ -307,11 +312,14 @@ func approve_join_request(request_id: String) -> bool:
 	MemberGenerator.member_joined.emit(applicant)
 
 	GameState.member_count = MemberGenerator.get_member_count()
-	GameState.stats_changed.emit()
+	# Immediate stat effect: approving a join request signals healthy group
+	# engagement – boost activity and morale, exactly once per approval.
+	GameState.modify_stat("activity", 3)
+	GameState.modify_stat("morale", 2)
 
 	join_request_approved.emit(applicant)
 	moderation_action_logged.emit(
-		"✅ 已批准加入：" + applicant.get("username", "申请人")
+		"✅ 已批准加入：" + applicant.get("username", "申请人") + "（活跃+3，士气+2）"
 	)
 	return true
 
