@@ -123,6 +123,7 @@ func _connect_signals() -> void:
 	ModerationManager.registration_closed.connect(_on_registration_closed)
 	ModerationManager.join_request_received.connect(_on_join_request_received)
 	ModerationManager.join_request_approved.connect(_on_join_request_approved)
+	ModerationManager.applicant_auto_admitted.connect(_on_applicant_auto_admitted)
 	ModerationManager.moderation_action_logged.connect(_push_admin_log)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -689,6 +690,14 @@ func _on_join_request_received(_applicant: Dictionary) -> void:
 func _on_join_request_approved(applicant: Dictionary) -> void:
 	# member_joined signal from MemberGenerator already handles feed + roster.
 	_show_notification("已批准加入：" + applicant.get("username", "申请人"))
+	_refresh_join_requests()
+	_update_stats_bar()
+
+func _on_applicant_auto_admitted(applicant: Dictionary) -> void:
+	# Auto-admission during open registration: member_joined already handles
+	# feed + roster refresh via MemberGenerator signal.  Add a distinct
+	# notification so the player sees the open-registration path fired.
+	_show_notification("🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入")
 	_refresh_join_requests()
 	_update_stats_bar()
 

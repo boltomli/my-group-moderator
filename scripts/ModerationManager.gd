@@ -22,6 +22,7 @@ signal registration_opened(duration_days: int)
 signal registration_closed
 signal join_request_received(applicant: Dictionary)
 signal join_request_approved(applicant: Dictionary)
+signal applicant_auto_admitted(applicant: Dictionary)
 signal moderation_action_logged(text: String)
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
@@ -205,20 +206,59 @@ func check_registration_expiry() -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 
 ## Simulate a new join request arriving (called by Game.gd or event triggers).
-## Applicant is generated with a unique identity; remains non-active until approved.
-## Returns the request Dictionary.
+## Applicant is generated with a unique identity.
+##
+## Admission routing:
+##   - If registration_open is true: applicant is auto-admitted immediately
+##     (added to the active roster, member_joined fired, applicant_auto_admitted emitted).
+##     Returns a Dictionary with the applicant and "auto_admitted": true.
+##   - If registration_open is false: applicant enters the pending join-request
+##     queue for manual approval (existing flow).
+##
+## In both cases duplicate-protection and visible feedback are preserved.
 func add_join_request() -> Dictionary:
-	# Generate an applicant with a unique identity but do NOT add them to
-	# MemberGenerator.members yet – they are pending, not active.
+	# Generate an applicant with a unique identity.
 	var applicant: Dictionary = MemberGenerator.generate_member()
 
 	_request_id_counter += 1
 	var request_id: String = "req_" + str(_request_id_counter)
 
+	# ── Open-registration fast-path: auto-admit while window is active ────────
+	if registration_open:
+		# Mark as admitted immediately (duplicate-prevention parity).
+		admitted_request_ids[request_id] = true
+
+		# Add applicant to the active roster with their stable identity.
+		MemberGenerator.members.append(applicant)
+		if applicant.get("id", -1) not in MemberGenerator._member_id_pool:
+			MemberGenerator._member_id_pool.append(applicant["id"])
+		MemberGenerator.next_member_id = max(
+			MemberGenerator.next_member_id,
+			applicant.get("id", 0) + 1
+		)
+		# Emit the join signal so the UI roster/feed react.
+		MemberGenerator.member_joined.emit(applicant)
+
+		GameState.member_count = MemberGenerator.get_member_count()
+		GameState.stats_changed.emit()
+
+		applicant_auto_admitted.emit(applicant)
+		moderation_action_logged.emit(
+			"🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入"
+		)
+		return {
+			"request_id": request_id,
+			"applicant": applicant,
+			"request_day": GameState.current_day,
+			"auto_admitted": true
+		}
+
+	# ── Closed-registration path: queue for manual approval ──────────────────
 	var request: Dictionary = {
 		"request_id": request_id,
 		"applicant": applicant,
-		"request_day": GameState.current_day
+		"request_day": GameState.current_day,
+		"auto_admitted": false
 	}
 	join_requests.append(request)
 
