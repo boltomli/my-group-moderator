@@ -1,0 +1,18 @@
+{
+  "featureId": "moderation-roster-sync-and-fresh-start-fix",
+  "reviewedAt": "2026-04-07T00:00:00Z",
+  "commitId": "d6934aa",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "Reviewed the fix handoff, transcript skeleton, prior scrutiny failures, and commit d6934aa against the live moderation code paths. The fix addresses both prior blocking issues: `Game.gd` now synchronizes `GameState.member_count` from the canonical `MemberGenerator` roster in both `_on_member_joined()` and `_on_member_left()`, and `NewGame.gd` now calls `ModerationManager.reset()` during fresh-game initialization so bans, join requests, admitted-request guards, and registration-window state are cleared before entering gameplay. The join/leave selection invalidation path remains intact because `_on_member_left()` still invalidates the selected target before refreshing the roster. I did not find a remaining blocking or non-blocking correctness issue within the scope of this fix review.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": [
+    ".factory/validation/moderation/scrutiny/reviews/participant-roster-and-selection.json",
+    ".factory/validation/moderation/scrutiny/reviews/moderation-and-growth-actions.json"
+  ],
+  "summary": "Pass. This fix fully resolves the prior member-count drift on canonical join/leave signals and the fresh-start moderation-state leakage by syncing `GameState.member_count` in the live `MemberGenerator` signal handlers and resetting `ModerationManager` during new-game initialization, with no regression found in the reviewed paths."
+}
