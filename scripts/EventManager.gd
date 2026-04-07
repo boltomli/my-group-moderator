@@ -12,9 +12,9 @@ var delayed_consequences: Array[Dictionary] = []
 var cooldown_days: int = 30
 
 # ── Cadence configuration ─────────────────────────────────────────────────────
-# Target 2-4 new actionable items surfaced per logical day at baseline.
-const MIN_ITEMS_PER_DAY: int = 2
-const MAX_ITEMS_PER_DAY: int = 4
+# Target 1-2 new actionable items surfaced per logical day at baseline.
+const MIN_ITEMS_PER_DAY: int = 1
+const MAX_ITEMS_PER_DAY: int = 2
 
 # How many items we have already surfaced in the current logical day.
 # Owned by GameState._items_surfaced_today; accessed via GameState.
@@ -104,7 +104,7 @@ func trigger_random_event(members: Array) -> Dictionary:
 	GameState.on_item_surfaced()
 	return event_data
 
-# Surface the 2-4 actionable items for the start of a new logical day.
+# Surface the 1-2 actionable items for the start of a new logical day.
 # Called from Game.gd when a day advances under auto-progression.
 func surface_day_events(members: Array) -> int:
 	var target_count: int = randi_range(MIN_ITEMS_PER_DAY, MAX_ITEMS_PER_DAY)
