@@ -1,0 +1,21 @@
+{
+  "featureId": "registration-observer-and-promo-flow-followup",
+  "reviewedAt": "2026-04-07T20:45:00Z",
+  "commitId": "fb90f76",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The feature cleanly implements observer/read-only admission for open-registration auto-admits and persists that state through save/load. The publicity/application-surge path is scoped to explicit publicity event IDs, and the added verifier coverage checks both positive and negative cases, so the feature now matches the mission requirements.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The worker discovered and followed the repo's required verifier-launch pattern: autoload-dependent Godot verifiers must run through `--main-scene` rather than bare `--script`. This is already documented in the skill and user-testing guidance, so no shared-state gap remains.",
+      "evidence": "Worker transcript for session 646ba1c4-b828-49a4-aa5d-5de3b872b1dd shows initial `--script` attempts, then successful `godot --path D:\\exp\\my-group-moderator --headless --main-scene res://scenes/ObserverAdmissionVerifier.tscn`; see also `.factory/skills/godot-gameplay-worker/SKILL.md` step 3 and `.factory/library/user-testing.md`."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the feature metadata, worker handoff, transcript skeleton, skill guidance, and commit `fb90f76`. Observer admission is implemented canonically in `ModerationManager`, surfaced in `Game.gd`, persisted across save/load, and verified by dedicated headless coverage; publicity surges are scoped to explicit publicity events and likewise verified, so this feature passes review."
+}

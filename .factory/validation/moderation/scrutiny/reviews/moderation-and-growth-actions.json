@@ -1,34 +1,28 @@
-{
+﻿{
   "featureId": "moderation-and-growth-actions",
-  "reviewedAt": "2026-04-06T16:00:00Z",
+  "reviewedAt": "2026-04-07T00:00:00Z",
   "commitId": "634bf70",
   "transcriptSkeletonReviewed": true,
   "diffReviewed": true,
   "status": "fail",
   "codeReview": {
-    "summary": "The feature adds the requested moderation UI and canonical state owner, but two correctness gaps remain: open registration never changes admission behavior, and moderation state is not reset when starting a new game, so pending bans/requests/registration can leak across sessions.",
+    "summary": "The feature implemented the requested moderation surface and most individual action semantics, but the original commit does not fully satisfy the expected behavior and contract coverage because fresh-game moderation state clearing is missing in this diff and open-registration auto-admit feedback is not wired into Game.gd. Those gaps were later addressed by follow-up fixes, confirming they were real defects in this reviewed feature version.",
     "issues": [
       {
-        "file": "scripts/ModerationManager.gd",
-        "line": 180,
+        "file": "scripts/Game.gd",
+        "line": 126,
         "severity": "blocking",
-        "description": "open_registration only flips registration_open/registration_expire_day and emits signals; no code path uses that flag to alter admissions. add_join_request still only enqueues pending requests and approve_join_request still requires manual approval, so the required behavior change only while active for open registration is missing."
+        "description": "`Game.gd` defines `_on_applicant_auto_admitted`, but `_connect_signals()` never connects `ModerationManager.applicant_auto_admitted` to it. While registration is open, `add_join_request()` auto-admits applicants, yet the player never receives the intended open-registration-specific notification/admin-context propagation described by the feature; only the generic `member_joined` path runs."
       },
       {
         "file": "scripts/NewGame.gd",
-        "line": 82,
+        "line": 83,
         "severity": "blocking",
-        "description": "Starting a new game initializes GameState and MemberGenerator but never resets ModerationManager. Because ModerationManager is an autoload and SaveManager.load_game only resets it when loading legacy saves, stale active_bans, join_requests, or registration_open state can bleed from a previous session into a fresh game, violating active-session correctness."
+        "description": "This feature's description explicitly requires a fresh game to start with cleared moderation-domain state, but commit `634bf70` does not reset `ModerationManager` during new-game initialization. As a result, bans, join requests, and an open-registration window can leak from a prior session into a newly started game until the later fix commit `d6934aa` adds `ModerationManager.reset()` in `NewGame.gd`."
       }
     ]
   },
-  "sharedStateObservations": [
-    {
-      "area": "knowledge",
-      "observation": "The worker explicitly noted that moderation persistence was implemented but not actually save/load verified for this feature; the repo already has verifier scenes for persistence-sensitive features, so this limitation is worth capturing for future mission guidance.",
-      "evidence": "handoff.tests.coverage says moderation save/load round-trip was not covered even though scripts/SaveManager.gd now persists moderation_state."
-    }
-  ],
+  "sharedStateObservations": [],
   "addressesFailureFrom": null,
-  "summary": "Reviewed commit 634bf70 plus the worker transcript and handoff. The implementation covers most moderation actions, but it fails the open-registration behavior requirement and lets moderation autoload state persist into new games, so the feature should not pass scrutiny yet."
+  "summary": "Reviewed the feature metadata, handoff, transcript skeleton, worker skill, architecture guidance, and commit `634bf70`. The implementation covers temp-ban, kick, invite, join-request queue, duplicate prevention, and save payload wiring, but it fails the feature as originally shipped because fresh games did not clear moderation state and open-registration auto-admit feedback was only partially wired."
 }

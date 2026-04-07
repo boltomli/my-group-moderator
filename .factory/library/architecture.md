@@ -44,6 +44,7 @@ The shell should remain the single scene for ordinary play. Pane interactions sh
 - The legacy inbox model should evolve into a feed-compatible pipeline:
   - content generation still originates from event definitions and runtime member context
   - actionable items can appear inside the scrolling feed rather than only inside a dedicated inbox list
+  - the feed should now be a compact mixed message stream, combining short in-world chat lines with repost/forward-style cards instead of mostly narrated incident blocks
   - delayed consequences remain part of the same progression timeline and must be checked from the authoritative day/tick loop
 
 Workers should treat event generation, feed rendering, and event resolution as separate responsibilities even if they live in nearby files.
@@ -54,8 +55,11 @@ Current baseline caveat: delayed consequences already exist structurally but are
 - The redesign adds first-class moderation state on top of the roster:
   - active members
   - pending join requests
+  - observer/read-only newcomers admitted through open registration
   - timed moderation state such as temporary bans
   - invitation/open-registration effects
+  - mutable group rules
+  - promotion/publicity-driven application surges
 
 The roster UI must be derived from canonical member-domain state, not from duplicated label-only data. Aggregate counts shown in `GameState` must remain synchronized with member-domain changes.
 
@@ -94,6 +98,9 @@ The redesign expands the saved state families beyond legacy stats + members:
 - pending actionable feed items
 - delayed consequences
 - moderation state (timed bans, pending requests, registration window)
+- mutable rules state
+- observer/read-only admission state
+- publicity-driven application state
 - progression state (pause/speed and any in-day counters needed for continuity)
 - underlying admin/private-chat state
 

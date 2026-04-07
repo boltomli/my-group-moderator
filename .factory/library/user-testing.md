@@ -10,6 +10,8 @@ Testing surface, validation tools, and execution constraints for this mission.
 - Preferred command surface for smoke validation:
   - `godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose`
 - For autoload-dependent verifier logic, prefer launching a verifier scene through the project entry path rather than bare `godot --script`, because `--script` may not initialize project autoload singletons in this environment
+- Preferred verifier pattern in this repo:
+  - `godot --path D:\exp\my-group-moderator --headless --main-scene res://scenes/<Verifier>.tscn`
 
 ### Scope accepted by the user
 - The user explicitly asked to **skip automated test-framework setup for now**
@@ -21,6 +23,11 @@ Testing surface, validation tools, and execution constraints for this mission.
 ### Important consequence
 - Validators should treat Godot runtime checks, save/load round trips, and deterministic state inspection as the authoritative validation path for this mission
 - Do not block the mission on Steam integration or deep manual playthrough quality checks
+- For the latest follow-up scope, validation must also inspect:
+  - compact mixed feed presentation (short message + repost-style entries)
+  - mutable rules state and visible add/edit/remove behavior
+  - observer/read-only newcomer state from open registration
+  - publicity-driven application surges
 
 ## Validation Readiness
 

@@ -1,28 +1,28 @@
 {
   "featureId": "participant-roster-and-selection",
-  "reviewedAt": "2026-04-06T16:00:00Z",
+  "reviewedAt": "2026-04-07T00:00:00Z",
   "commitId": "5b2c18f",
   "transcriptSkeletonReviewed": true,
   "diffReviewed": true,
   "status": "fail",
   "codeReview": {
-    "summary": "The roster UI now renders canonical member identities and supports single-target selection, but it does not keep the aggregate member count synchronized for non-moderation roster changes. When members join or leave through the canonical member domain, the top-bar member stat remains stale because Game.gd only refreshes the roster pane and feed, while GameState.member_count is not updated by MemberGenerator signals. This violates the feature requirement that visible counts stay synchronized with active members.",
+    "summary": "The roster UI correctly renders canonical member identities, maintains single-target selection, and clears stale selection on true roster removals. However, the implementation misses a real canonical-roster departure path already present in MemberGenerator: low-morale departures emit member_left without removing the member from the active members array, so the roster never removes that participant and the selection never invalidates on that leave signal.",
     "issues": [
       {
-        "file": "scripts/Game.gd",
-        "line": 589,
+        "file": "scripts/MemberGenerator.gd",
+        "line": 112,
         "severity": "blocking",
-        "description": "_on_member_joined() refreshes the roster pane and feed but never synchronizes GameState.member_count with MemberGenerator.get_member_count(). If a member is added through the canonical member domain (for example MemberGenerator.add_member()), the top-bar aggregate member stat stays stale, so visible counts are no longer synchronized with the active roster."
-      },
-      {
-        "file": "scripts/Game.gd",
-        "line": 593,
-        "severity": "blocking",
-        "description": "_on_member_left() invalidates selection and refreshes the roster pane, but it likewise never updates GameState.member_count from the canonical roster. Any non-moderation member departure leaves the top-bar count out of sync with the roster, violating the feature's count-synchronization requirement."
+        "description": "update_member_morale emits member_left when morale drops below 20 but never removes that member from members. Because Game.gd derives roster rows from MemberGenerator.get_members_data(), the top-right roster still shows the participant as active after this live leave signal, violating the feature's requirement to keep visible roster/count synchronized with canonical active members and to invalidate selection when the selected participant leaves."
       }
     ]
   },
-  "sharedStateObservations": [],
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The godot-gameplay-worker skill correctly recommends GDScript-based headless verifiers on Windows, but this feature verifier only exercised MemberGenerator.remove_member and did not cover the existing low-morale departure path exposed by MemberGenerator.update_member_morale.",
+      "evidence": "scripts/MemberGenerator.gd:112-113 emits member_left on low morale; scripts/RosterVerifier.gd:198 only tests remove_member(target_id) and never drives update_member_morale below threshold."
+    }
+  ],
   "addressesFailureFrom": null,
-  "summary": "Reviewed the feature handoff, transcript skeleton, skill guidance, and commit 5b2c18f. The implementation correctly moves roster selection to stable member IDs and clears stale selection on departure, but it misses aggregate count synchronization for member-domain join/leave events, so the feature does not fully satisfy its expected behavior."
+  "summary": "Fail: roster selection/removal behavior works for explicit remove_member calls, but the implementation does not satisfy the feature contract across all existing live leave paths because low-morale departures signal a leave without actually removing the member from the canonical roster."
 }

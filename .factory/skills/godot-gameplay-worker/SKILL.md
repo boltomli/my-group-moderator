@@ -24,12 +24,14 @@ None.
 
 1. Read `mission.md`, `AGENTS.md`, `.factory/library/architecture.md`, `.factory/library/environment.md`, and `.factory/library/user-testing.md` before editing code.
 2. Inspect the exact scene/script files that own the feature. Match the repo’s existing GDScript and scene structure style.
-3. If the feature can be covered with a lightweight deterministic runtime harness or fixture without introducing a full new test framework, add that verification first. Prefer Godot/GDScript-based headless verifier scenes/scripts in this repo because `python3` is not reliable in the current Windows environment. If a harness is not feasible, note why in the handoff and use runtime validation instead. The user explicitly deferred automated test-framework setup for this mission.
+3. If the feature can be covered with a lightweight deterministic runtime harness or fixture without introducing a full new test framework, add that verification first. Prefer Godot/GDScript-based headless verifier scenes/scripts in this repo because `python3` is not reliable in the current Windows environment. When a verifier depends on project autoloads, launch it through a project scene entry path using `--main-scene res://scenes/<Verifier>.tscn` rather than bare `godot --script`. If a harness is not feasible, note why in the handoff and use runtime validation instead. The user explicitly deferred automated test-framework setup for this mission.
+   **IMPORTANT: No verifier proxies.** When a feature requirement says to prove behavior through the real runtime path (e.g., "verify visible-state continuity after Game reload"), the verifier MUST exercise the actual production scene/script under test — NOT a copied/proxied reimplementation of the same logic. If headless instantiation of the real scene is technically infeasible, document why in the handoff rather than silently substituting a proxy.
 4. Implement the feature by keeping canonical gameplay state in autoload/domain scripts, not only in scene-local labels or transient nodes.
 5. For UI work:
    - keep the gameplay flow inside `Game.tscn` unless the feature explicitly requires an overlay
    - preserve the three-pane shell intent
    - ensure selection state and visible feedback stay synchronized with the underlying state
+   - if a DM thread is open, preserve shared admin/moderation history instead of dropping background admin events
    - when rewriting `.tscn` files substantially, replace the full scene content and verify the final file does not contain duplicated leftover content from partial edits
 6. For progression work:
    - route automatic and manual advancement semantics through one authoritative progression path
@@ -43,7 +45,8 @@ None.
    - `godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose`
    - any targeted deterministic runtime check you added for the feature
    - at least one save/load round trip if the feature touches persistence or state continuity
-9. Update handoff with exact files changed, exact commands run, what was and was not validated, and any discovered technical debt.
+9. Do not edit shared guidance artifacts such as `.factory/skills/*`, `.factory/library/*`, or mission artifact docs as part of ordinary product feature work unless the orchestrator explicitly directed that change. If you discover useful process guidance, report it in the handoff instead.
+10. Update handoff with exact files changed, exact commands run, what was and was not validated, and any discovered technical debt.
 
 ## Example Handoff
 
