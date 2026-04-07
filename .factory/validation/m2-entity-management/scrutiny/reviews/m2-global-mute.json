@@ -1,0 +1,34 @@
+{
+  "featureId": "m2-global-mute",
+  "reviewedAt": "2026-04-07T16:50:57Z",
+  "commitId": "67cadb8",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds global mute state, signals, feed suppression hooks, persistence, and a verifier, but it has a blocking correctness bug: muted events are marked resolved in the UI feed only, while EventManager pending events remain unresolved and are re-surfaced after the mute ends. The verifier also misses this production-path regression because it calls _push_feed_event() directly instead of exercising pending-event refresh across a mute window.",
+    "issues": [
+      {
+        "line": 462,
+        "description": "When global mute suppresses an event, _push_feed_event() marks only Game.gd's local resolved_ids for the instance_id and returns without resolving/removing the pending event from EventManager. Because _refresh_feed_from_pending() deduplicates only against actionable feed entries, that suppressed pending event is added back as a normal actionable bubble once the mute ends, violating M2-MUT-002's requirement that muted events be suppressed/handled during the mute period rather than merely deferred.",
+        "severity": "blocking",
+        "file": "scripts/Game.gd"
+      },
+      {
+        "line": 118,
+        "description": "The verifier checks feed suppression only by invoking Game._push_feed_event() directly with a synthetic event. It never exercises the real pending-event pipeline (EventManager.surface_day_events/get_pending_events -> Game._refresh_feed_from_pending) or verifies that suppressed events do not reappear after mute expiry, so it misses the production regression above.",
+        "severity": "non_blocking",
+        "file": "scripts/GlobalMuteVerifier.gd"
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The worker followed the skill procedurally, but the current godot-gameplay-worker guidance does not explicitly remind workers that feed verifier coverage for event features should go through the real EventManager pending-event pipeline rather than direct Game.gd helper calls when feature behavior depends on unresolved event state.",
+      "evidence": "scripts/GlobalMuteVerifier.gd:118 calls game._push_feed_event(synthetic_event) directly; the resulting review finding is that pending-event resurfacing after mute was never exercised. The skill only warns against proxy reimplementations in general, not this specific feed pipeline pitfall."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Review failed. Global mute state/persistence/signals are implemented, but suppressed events are not removed/resolved in EventManager and will resurface after mute expiry. The verifier does not cover this real pipeline behavior, so M2-MUT-002 coverage is incomplete."
+}

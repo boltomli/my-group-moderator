@@ -52,3 +52,20 @@ For runtime validations, collect:
 - scene/state snapshots or equivalent deterministic inspection
 - before/after state deltas for progression, moderation, and persistence
 - save JSON excerpts when validating persistence boundaries
+
+## Updated scope for 玩法改进 mission
+
+Validators should additionally inspect:
+- Chat bubble feed presentation (avatar + nickname + message, ≥ 48px height)
+- Multi-turn dialogue expansion for major events (≥ 2 speaker turns)
+- Dialogue speed configuration (instant / fast / slow)
+- ContentProvider JSON mock loading and graceful degradation
+- Event → real management action dispatch (rule changes, bans, kicks, global mute)
+- Global mute mechanism (feed suppression, activity decay, auto-expiry)
+- Observer visual distinction in feed (grey nickname, "观察中" tag)
+- Voting system (creation, NPC personality-based voting, result execution)
+- NPC admin system (appointment, autonomous actions, permission boundaries)
+- Message pinning (pin/unpin, PinnedPanel update)
+- Granular ban duration selection (1d/3d/7d/permanent)
+- Player override of admin decisions (dual audit trail)
+- Cross-milestone integration (dialogue + action dispatch + voting)

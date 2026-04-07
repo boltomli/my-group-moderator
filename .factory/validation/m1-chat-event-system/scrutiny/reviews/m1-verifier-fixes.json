@@ -1,0 +1,70 @@
+{
+  "featureId": "m1-verifier-fixes",
+  "reviewedAt": "2026-04-07T16:00:00Z",
+  "commitId": "47a14c4",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The requested fix feature is not present in the mission metadata, handoffs, transcript log, or git history, and the six original blocking issues are still present in the current M1 verifier code. As a result, none of the six scrutiny findings has actually been fixed through real production code paths.",
+    "issues": [
+      {
+        "file": "scripts/CadenceVerifier.gd",
+        "line": 92,
+        "severity": "blocking",
+        "description": "The cadence verifier still bypasses `SaveManager.load_game()` and manually restores autoload state from parsed JSON, so it does not verify legacy cadence behavior through the required production save/load path. This leaves the original M1-CAD-003 scrutiny failure unresolved."
+      },
+      {
+        "file": "scripts/ContentProviderVerifier.gd",
+        "line": 107,
+        "severity": "blocking",
+        "description": "The malformed JSON check still only writes an invalid temp file and then calls `get_dialogue()` on a missing event ID; it never routes that malformed file through `ContentProvider`'s real `_load_dialogue_file()` / `_load_dialogues()` path. The original M1-CPR-003 scrutiny failure remains unresolved."
+      },
+      {
+        "file": "scripts/Game.gd",
+        "line": 549,
+        "severity": "blocking",
+        "description": "`_push_single_turn_event()` still falls back to `_compact_bubble_text()` when dialogue turns are absent, so event text is still allowed to bypass `ContentProvider`. That means the requested removal of compact-text fallback for event dialogue sourcing was not implemented."
+      },
+      {
+        "file": "scripts/BubbleVerifier.gd",
+        "line": 51,
+        "severity": "blocking",
+        "description": "BubbleVerifier still uses a copied `_build_bubble_row()` proxy instead of instantiating `Game.tscn` and asserting against the production renderer path, so the original scrutiny issue about proxy UI verification remains unresolved."
+      },
+      {
+        "file": "scripts/Game.gd",
+        "line": 386,
+        "severity": "blocking",
+        "description": "Bystander speaker resolution still chooses a fresh random candidate on every call, so repeated `bystander` turns in one dialogue sequence can map to different members. The requested per-sequence speaker caching and stability guarantee were not implemented."
+      },
+      {
+        "file": "scripts/DialogueVerifier.gd",
+        "line": 207,
+        "severity": "blocking",
+        "description": "DialogueVerifier still simulates Game logic with `_simulate_push_multi_turn`, `_simulate_push_single_turn`, and its own speaker resolver instead of exercising the real Game scene/runtime path, so it does not prove the stability fix through production behavior."
+      },
+      {
+        "file": "scripts/DialogueSpeedVerifier.gd",
+        "line": 110,
+        "severity": "blocking",
+        "description": "DialogueSpeedVerifier still checks hard-coded timing constants instead of driving the production dialogue queue in a headless Game scene and measuring elapsed time. The requested real runtime timing verification for instant/fast/slow modes was not implemented."
+      },
+      {
+        "file": "scripts/M1PersistenceVerifier.gd",
+        "line": 333,
+        "severity": "blocking",
+        "description": "The persistence verifier still stops at `SaveManager.load_game()` / `_pending_shell_state` inspection and never instantiates `Game` to run `load_shell_save_data()`, so it does not verify legacy shell dialogue-speed defaulting through the real production path. The original M1-CMP-002 scrutiny failure remains unresolved."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "There is no worker session, handoff, or commit for `m1-verifier-fixes`, and the repository still only contains the original failing verifier implementations. The mission state lacks any recorded execution for the assigned fix feature, so reviewers have to infer failure from absence plus unchanged code.",
+      "evidence": "C:\\Users\\songl\\.factory\\missions\\1ec5434b-f0e2-40c6-a84e-2a8386161295\\features.json shows `m1-verifier-fixes` with `completedWorkerSessionId: null`; `worker-transcripts.jsonl` contains no `m1-verifier-fixes` entry; the mission handoffs directory has no `m1-verifier-fixes` handoff; `git log --oneline --decorate -20` shows no fix commit after `47a14c4`."
+    }
+  ],
+  "addressesFailureFrom": "D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-cadence.json; D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-content-provider.json; D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-chat-bubble.json; D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-multi-turn-dialogue.json; D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-dialogue-speed.json; D:\\exp\\my-group-moderator\\.factory\\validation\\m1-chat-event-system\\scrutiny\\reviews\\m1-persistence.json",
+  "summary": "I reviewed the mission metadata, prior failed reviews, worker transcript log, handoffs, skill/docs, git history, and the current verifier/production files tied to the six original M1 scrutiny failures. There is no recorded implementation for `m1-verifier-fixes`, and all six original verifier-quality defects are still present in the codebase, so this fix review fails."
+}

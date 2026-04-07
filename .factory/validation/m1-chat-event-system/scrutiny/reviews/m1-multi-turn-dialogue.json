@@ -1,0 +1,34 @@
+{
+  "featureId": "m1-multi-turn-dialogue",
+  "reviewedAt": "2026-04-07T15:05:00Z",
+  "commitId": "414cdcd",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds multi-turn feed expansion and a verifier, but the implementation does not preserve a stable speaker identity for repeated bystander turns within the same event, and the verifier mirrors production logic instead of exercising the real Game scene/runtime path required by mission guidance.",
+    "issues": [
+      {
+        "file": "scripts/Game.gd",
+        "line": 386,
+        "severity": "blocking",
+        "description": "`_resolve_turn_speaker_member(\"bystander\", ...)` picks a fresh random candidate every time it is called, so two turns in the same multi-turn dialogue that both use the `bystander` role can render as different members. That breaks the required role-to-real-member mapping because a dialogue role should resolve to one concrete speaker identity for the event. `data/dialogues/dialogues.json` already contains such events (for example `mysterious_quit` uses `bystander` in both turns), so the feed can attribute successive turns from the same scripted speaker to different usernames/avatar seeds."
+      },
+      {
+        "file": "scripts/DialogueVerifier.gd",
+        "line": 207,
+        "severity": "non_blocking",
+        "description": "The verifier reimplements `_push_multi_turn_event`, `_push_single_turn_event`, and `_resolve_turn_speaker_member` instead of instantiating and asserting against the real `Game.gd` runtime path. The mission skill explicitly says verifiers must exercise real production code paths rather than proxy reimplementations, so this test can pass even if the live scene behavior diverges."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The worker's verifier for this feature used a local simulation/proxy of Game.gd logic rather than the production scene/script under test, which conflicts with the current godot-gameplay-worker guidance.",
+      "evidence": "scripts/DialogueVerifier.gd:207-330 defines `_simulate_push_multi_turn`, `_simulate_push_single_turn`, and `_resolve_turn_speaker_member`; .factory/skills/godot-gameplay-worker/SKILL.md says verifiers must exercise real production code paths and forbids verifier proxies."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed commit `414cdcd` and the worker transcript/handoff for `m1-multi-turn-dialogue`. I found one blocking correctness bug in bystander speaker identity stability for multi-turn events and one non-blocking test-quality issue: the verifier mirrors production logic instead of testing the real Game runtime path."
+}
