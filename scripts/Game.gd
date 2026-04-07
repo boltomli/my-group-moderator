@@ -14,7 +14,7 @@ extends Control
 @onready var btn_fast: Button = $TopBar/PacingBar/BtnFast
 
 # ── Left pane – pinned / rules ────────────────────────────────────────────────
-@onready var pinned_content: Label = $MainSplit/LeftPane/PinnedPanel/PinnedContent
+@onready var pinned_list: VBoxContainer = $MainSplit/LeftPane/PinnedPanel/PinnedScroll/PinnedList
 @onready var rules_list: VBoxContainer = $MainSplit/LeftPane/RulesPanel/RulesScroll/RulesList
 @onready var rules_input: LineEdit = $MainSplit/LeftPane/RulesPanel/RulesAddRow/RulesInput
 
@@ -162,6 +162,7 @@ func _ready() -> void:
 	_refresh_join_requests()
 	_update_registration_status()
 	_refresh_rules_panel()
+	_refresh_pinned_panel()
 	# Initialize DM pane to closed state
 	_refresh_dm_pane()
 	_update_dm_actions_state()
@@ -216,6 +217,9 @@ func _connect_signals() -> void:
 	ModerationManager.admin_appointed.connect(_on_admin_appointed)
 	ModerationManager.admin_revoked.connect(_on_admin_revoked)
 	ModerationManager.admin_action_taken.connect(_on_admin_action_taken)
+	# Pin message signals (M3-pin-messages)
+	ModerationManager.message_pinned.connect(_on_message_pinned)
+	ModerationManager.message_unpinned.connect(_on_message_unpinned)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -923,6 +927,22 @@ func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bo
 		check.text = "✓"
 		check.modulate = Color(0.5, 0.8, 0.5, 0.7)
 		name_row.add_child(check)
+
+	# Pin button: shown for all bubble entries so player can pin any feed message.
+	var pin_btn: Button = Button.new()
+	pin_btn.name = "PinButton"
+	pin_btn.text = "📌"
+	pin_btn.add_theme_font_size_override("font_size", 9)
+	pin_btn.tooltip_text = "置顶此消息"
+	pin_btn.custom_minimum_size = Vector2(20, 0)
+	pin_btn.flat = true
+	pin_btn.modulate = Color(0.8, 0.85, 0.5, 0.70)
+	var capture_entry_id: String = entry["id"]
+	var capture_text: String = entry.get("text", "")
+	pin_btn.pressed.connect(func():
+		_on_pin_feed_entry(capture_entry_id, capture_text)
+	)
+	name_row.add_child(pin_btn)
 
 	# Message text
 	var msg_text: String = entry.get("text", "")
@@ -1872,6 +1892,94 @@ func _on_admin_action_taken(_admin_member: Dictionary, action_text: String) -> v
 	_push_feed_system(action_text)
 	_refresh_roster()
 	_refresh_join_requests()
+	_refresh_pinned_panel()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pinned messages (M3-pin-messages)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Handler: player clicks the pin button on a feed bubble.
+func _on_pin_feed_entry(feed_id: String, text: String) -> void:
+	ModerationManager.pin_message(feed_id, "群主", text)
+
+## Signal handler: a message was pinned.
+func _on_message_pinned(_pin_entry: Dictionary) -> void:
+	_refresh_pinned_panel()
+
+## Signal handler: a message was unpinned.
+func _on_message_unpinned(_pin_id: String) -> void:
+	_refresh_pinned_panel()
+
+## Rebuild the PinnedPanel dynamic list from ModerationManager.pinned_messages.
+## Replaces the old static PinnedContent label with one row per pinned message.
+## Each row shows the pinned text and an unpin (✕) button.
+func _refresh_pinned_panel() -> void:
+	if pinned_list == null:
+		return
+	for child in pinned_list.get_children():
+		child.queue_free()
+
+	var pins: Array = ModerationManager.get_pinned_messages()
+	if pins.is_empty():
+		var placeholder: Label = Label.new()
+		placeholder.name = "PinnedPlaceholder"
+		placeholder.text = "欢迎加入本群！请遵守群规，文明交流。"
+		placeholder.add_theme_font_size_override("font_size", 11)
+		placeholder.modulate = Color(0.70, 0.80, 0.65, 0.85)
+		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pinned_list.add_child(placeholder)
+		return
+
+	for pin in pins:
+		var pin_id: String = pin.get("pin_id", "")
+		var pin_text: String = pin.get("text", "")
+		var pinned_by: String = pin.get("pinned_by", "")
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.name = "PinRow"
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 4)
+
+		var icon_lbl: Label = Label.new()
+		icon_lbl.text = "📌"
+		icon_lbl.add_theme_font_size_override("font_size", 11)
+		icon_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon_lbl)
+
+		var text_lbl: Label = Label.new()
+		text_lbl.name = "PinText"
+		text_lbl.text = pin_text
+		text_lbl.add_theme_font_size_override("font_size", 11)
+		text_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_lbl.clip_text = true
+		text_lbl.modulate = Color(0.85, 0.95, 0.80, 0.95)
+		row.add_child(text_lbl)
+
+		# Show pinner attribution
+		if pinned_by != "":
+			var by_lbl: Label = Label.new()
+			by_lbl.name = "PinBy"
+			by_lbl.text = pinned_by
+			by_lbl.add_theme_font_size_override("font_size", 9)
+			by_lbl.modulate = Color(0.55, 0.65, 0.55, 0.70)
+			by_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(by_lbl)
+
+		var unpin_btn: Button = Button.new()
+		unpin_btn.name = "UnpinButton"
+		unpin_btn.text = "✕"
+		unpin_btn.add_theme_font_size_override("font_size", 10)
+		unpin_btn.custom_minimum_size = Vector2(20, 0)
+		unpin_btn.flat = true
+		unpin_btn.tooltip_text = "取消置顶"
+		unpin_btn.modulate = Color(0.85, 0.55, 0.55, 0.80)
+		var captured_pin_id: String = pin_id
+		unpin_btn.pressed.connect(func():
+			ModerationManager.unpin_message(captured_pin_id)
+		)
+		row.add_child(unpin_btn)
+
+		pinned_list.add_child(row)
 
 ## Activate a per-counterpart DM thread without touching any other shell state.
 func _open_dm_context(member_id: int) -> void:

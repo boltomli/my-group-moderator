@@ -36,6 +36,8 @@ signal global_mute_ended
 signal admin_appointed(member: Dictionary)
 signal admin_revoked(member: Dictionary)
 signal admin_action_taken(admin_member: Dictionary, action_text: String)
+signal message_pinned(pin_entry: Dictionary)
+signal message_unpinned(pin_id: String)
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
 # Each entry: { member_id, member_data, expire_day }
@@ -98,6 +100,13 @@ const ADMIN_PERMISSIONS: Array = ["short_ban", "approve_request", "reject_reques
 
 # Actions admins are explicitly FORBIDDEN from (enforced in autonomous logic).
 const ADMIN_FORBIDDEN_ACTIONS: Array = ["kick_permanent", "modify_rules", "demote_admin"]
+
+# ── Pinned messages (M3-pin-messages) ─────────────────────────────────────────
+# pinned_messages: list of pinned feed messages.
+# Each entry: { pin_id: String, text: String, source_feed_id: String,
+#               pinned_by: String, pinned_day: int }
+var pinned_messages: Array[Dictionary] = []
+var _pin_id_counter: int = 0
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -669,12 +678,60 @@ func _process_admin_autonomous_actions() -> void:
 					join_requests.remove_at(0)
 					action_text = "🛡 [管理员:" + admin_name + "] 拒绝了" + applicant.get("username", "申请人") + "的加入申请"
 			"pin_message":
-				# Simulate pinning a message (no active feed coupling needed in manager).
+				# Pin a synthetic feed message representing an admin announcement.
+				var pin_text: String = "📢 管理员公告（来自" + admin_name + "）"
+				var fake_feed_id: String = "admin_pin_day" + str(GameState.current_day) + "_" + str(admin_id)
+				pin_message(fake_feed_id, admin_name, pin_text)
 				action_text = "🛡 [管理员:" + admin_name + "] 置顶了一条消息"
 
 		if action_text != "":
 			moderation_action_logged.emit(action_text)
 			admin_action_taken.emit(admin_member, action_text)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pinned messages (M3-pin-messages)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Pin a feed message identified by feed_id.
+## pinned_by: display name of who pinned (player = "群主", or admin username).
+## text: the message text to display in the pinned area.
+## Returns true if pinned successfully.
+func pin_message(feed_id: String, pinned_by: String, text: String = "") -> bool:
+	if feed_id.is_empty():
+		return false
+	_pin_id_counter += 1
+	var pin_id: String = "pin_" + str(_pin_id_counter)
+	var pin_entry: Dictionary = {
+		"pin_id": pin_id,
+		"text": text,
+		"source_feed_id": feed_id,
+		"pinned_by": pinned_by,
+		"pinned_day": GameState.current_day
+	}
+	pinned_messages.append(pin_entry)
+	message_pinned.emit(pin_entry)
+	moderation_action_logged.emit(
+		"📌 " + pinned_by + " 置顶了一条消息"
+	)
+	return true
+
+## Unpin a message by its pin_id.
+## Returns true if the pin was found and removed.
+func unpin_message(pin_id: String) -> bool:
+	for i in range(pinned_messages.size()):
+		if pinned_messages[i]["pin_id"] == pin_id:
+			pinned_messages.remove_at(i)
+			message_unpinned.emit(pin_id)
+			moderation_action_logged.emit("📌 取消置顶 (ID: " + pin_id + ")")
+			return true
+	return false
+
+## Returns a copy of the current pinned messages list.
+func get_pinned_messages() -> Array:
+	var result: Array = []
+	for p in pinned_messages:
+		result.append(p.duplicate())
+	return result
 
 ## Probability that an admin acts autonomously on a given day, by personality.
 func _admin_act_probability(personality: String) -> float:
@@ -773,6 +830,10 @@ func get_save_data() -> Dictionary:
 	var admins_list: Array = []
 	for a in admin_members:
 		admins_list.append(a.duplicate())
+	# Serialize pinned_messages
+	var pins_list: Array = []
+	for p in pinned_messages:
+		pins_list.append(p.duplicate())
 	return {
 		"active_bans": active_bans.duplicate(true),
 		"kick_log": kick_log.duplicate(true),
@@ -787,7 +848,9 @@ func get_save_data() -> Dictionary:
 		"surge_pending_count": surge_pending_count,
 		"global_mute_active": global_mute_active,
 		"global_mute_expire_day": global_mute_expire_day,
-		"admin_members": admins_list
+		"admin_members": admins_list,
+		"pinned_messages": pins_list,
+		"pin_id_counter": _pin_id_counter
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -850,6 +913,18 @@ func load_save_data(data: Dictionary) -> void:
 			"appointed_day": int(a.get("appointed_day", 0))
 		})
 
+	# Restore pinned messages (safe default: empty list for legacy saves).
+	pinned_messages.clear()
+	for p in data.get("pinned_messages", []):
+		pinned_messages.append({
+			"pin_id": p.get("pin_id", "pin_legacy"),
+			"text": p.get("text", ""),
+			"source_feed_id": p.get("source_feed_id", ""),
+			"pinned_by": p.get("pinned_by", ""),
+			"pinned_day": int(p.get("pinned_day", 0))
+		})
+	_pin_id_counter = data.get("pin_id_counter", 0)
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -869,3 +944,6 @@ func reset() -> void:
 	global_mute_expire_day = 0
 	# Reset admin state
 	admin_members.clear()
+	# Reset pinned messages
+	pinned_messages.clear()
+	_pin_id_counter = 0

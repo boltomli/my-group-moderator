@@ -203,15 +203,19 @@ offset_bottom = 26.0
 theme_override_font_sizes/font_size = 13
 text = "📌 群置顶"
 
-[node name="PinnedContent" type="Label" parent="MainSplit/LeftPane/PinnedPanel"]
+[node name="PinnedScroll" type="ScrollContainer" parent="MainSplit/LeftPane/PinnedPanel"]
 layout_mode = 1
-offset_left = 10.0
-offset_top = 26.0
-offset_right = 390.0
-offset_bottom = 58.0
-theme_override_font_sizes/font_size = 12
-text = "欢迎加入本群！请遵守群规，文明交流。"
-autowrap_mode = 2
+offset_left = 6.0
+offset_top = 28.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PinnedList" type="VBoxContainer" parent="MainSplit/LeftPane/PinnedPanel/PinnedScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
 
 [node name="RulesPanel" type="Panel" parent="MainSplit/LeftPane"]
 layout_mode = 2

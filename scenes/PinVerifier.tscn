@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://pinverifier001"]
+
+[ext_resource type="Script" path="res://scripts/PinVerifier.gd" id="1_pin"]
+
+[node name="PinVerifier" type="Node"]
+script = ExtResource("1_pin")
