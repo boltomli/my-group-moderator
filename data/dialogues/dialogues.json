@@ -1,0 +1,618 @@
+{
+  "dialogues": {
+    "drama_fight": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "你说的完全是胡说八道！这种观点根本站不住脚！"
+        },
+        {
+          "speaker_role": "member2",
+          "text": "我才应该说你！你自己好好想想你说的话是什么意思！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "好家伙，今天吃瓜了……群主快出来管管！"
+        }
+      ]
+    },
+    "rules_debate": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "这条规定真的不合理，我觉得大家都有同感，为什么我们不能讨论这个话题？"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "我支持！这条规定确实执行起来很奇怪，已经造成好几次误会了。"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，你看现在大家都在讨论这件事，是不是应该重新考虑一下这条规定？"
+        }
+      ]
+    },
+    "secret_leak": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "bystander",
+          "text": "大家快去看！我们群的聊天记录被截图发到外面去了！"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "什么？！我发的消息是私密的，怎么可以这样！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "我听说是 [member1] 做的……不过也不确定，现在大家都在猜测。"
+        }
+      ]
+    },
+    "dark_topic": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我的立场很明确，不接受任何反驳，这就是事实！"
+        },
+        {
+          "speaker_role": "member2",
+          "text": "你说的才是完全错误的！你这种想法真是太危险了！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "这个话题越来越敏感了……感觉快要失控了……"
+        }
+      ]
+    },
+    "group_split": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我已经受够了！这个群管理水平一塌糊涂，我要自己另起炉灶！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "说实话……我也考虑跟过去，这里确实有些问题。"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "有志同道合的人跟我走！我们建立一个更好的群！"
+        }
+      ]
+    },
+    "competitor_group": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家注意，外面新开了一个类似的群，内容质量好像还不错……"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "我也看到了，好多人都在私聊说要去那边看看。"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，我觉得我们是时候想想怎么保持竞争力了。"
+        }
+      ]
+    },
+    "rumor_about_mod": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我要说一件事，我觉得群主处理上次那件事很不公平，是针对我的。"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "是吗？我怎么觉得群主还好啊……到底发生了什么？"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "反正就是有失偏颇，大家心里有数就行了。"
+        }
+      ]
+    },
+    "doxxing_threat": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "你再多说一句，我就把你的真实信息全都曝光出来！地址我都有！"
+        },
+        {
+          "speaker_role": "member2",
+          "text": "你……你敢？！这是威胁，你知道这是违法的吗？！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "群主快出来！这情况已经很严重了！"
+        }
+      ]
+    },
+    "toxic_member": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "就知道发负能量，你们都有什么意义？这个群就是一堆废物聚集地。"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "群主，[member1] 每天都这样，大家都很烦了，你能处理一下吗？"
+        }
+      ]
+    },
+    "new_mod_conflict": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我不同意你的做法，你这样管理根本就是在破坏群的氛围！"
+        },
+        {
+          "speaker_role": "member2",
+          "text": "我才是在维护规则！你总是太宽松，才让那些人有恃无恐！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "连管理员都吵起来了……群主是不是该出来协调一下？"
+        }
+      ]
+    },
+    "mass_leave": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我对这次的处理结果非常失望，我决定退群，有同感的可以一起。"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "我……我也觉得这次处理有点问题，正在考虑中。"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，你应该知道大家对这件事有多失望。"
+        }
+      ]
+    },
+    "quiet_week": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群里最近好安静……大家都还在吗？"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "在的，就是感觉没什么可聊的……话题都挺无聊的。"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，群快解散了吗？还是说你有什么新计划？"
+        }
+      ]
+    },
+    "tech_issue": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "又掉线了！平台这个问题已经好几天了，真的太烦了！"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "我的消息也发不出去……这到底什么情况？"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，你有没有联系平台客服？我们的消息都丢失了好多条。"
+        }
+      ]
+    },
+    "cross_platform_issue": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我已经在微博上发帖说了这件事，大家可以去看看，很多人都支持我。"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "哇，这件事闹到外面去了，评论区已经有好多人在议论我们群了……"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "群主，这件事你打算怎么办？外面都在等你的回应。"
+        }
+      ]
+    },
+    "group_burnout": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，你最近辛苦了，我看你每天都在处理事情，需要帮忙吗？"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "对啊，我们也可以分担一些的，不用全靠群主一个人。"
+        }
+      ]
+    },
+    "mysterious_quit": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "bystander",
+          "text": "等等……[member1] 退群了？没有任何通知就走了？"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "这也太奇怪了，[member1] 一直很活跃的，到底发生了什么？"
+        }
+      ]
+    },
+    "daily_topic": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，我有个反馈……最近每天发的话题感觉不是很有意思，大家都不太回复。"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "确实，我有几天都想回复但感觉插不上嘴……"
+        }
+      ]
+    },
+    "mental_health": {
+      "major": true,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "感觉最近好累啊，什么都没意思……"
+        },
+        {
+          "speaker_role": "bystander",
+          "text": "怎么了？[member1] 你还好吗？"
+        },
+        {
+          "speaker_role": "member1",
+          "text": "没事，就是感觉有点喘不过气来……"
+        }
+      ]
+    },
+    "troll_link": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家快看这个链接，绝对有用！[http://suspicious-link.xyz/free-prizes]"
+        }
+      ]
+    },
+    "new_member_intro": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家好！我是新来的，很高兴认识大家！希望能跟大家多交流～"
+        }
+      ]
+    },
+    "spam_flood": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈"
+        }
+      ]
+    },
+    "event_planning": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家好，我想提议办一个群活动！我愿意负责策划，大家觉得怎么样？"
+        }
+      ]
+    },
+    "member_complaint": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "（私聊）群主，我想跟你反映一下，[member2] 经常发一些让人不舒服的内容，能不能处理一下？"
+        }
+      ]
+    },
+    "mod_application": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，我在群里活跃了很久了，我想申请成为管理员，不知道可以吗？"
+        }
+      ]
+    },
+    "viral_post": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "分享一个超火的内容给大家！这个在网上疯传，我觉得很适合我们群的氛围～"
+        }
+      ]
+    },
+    "misinformation": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "刚刚看到的！听说最新的研究证明了这个事情……大家转发一下！"
+        }
+      ]
+    },
+    "anniversary": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家！今天是我们群成立周年纪念日！要不要一起庆祝一下？🎉"
+        }
+      ]
+    },
+    "ad_spam": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "【广告推广】低价出售……买一送一……限时优惠……联系我！联系我！联系我！"
+        }
+      ]
+    },
+    "expert_join": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家好，我是做这行的专业人士，看到这个群很合我胃口，很高兴能加入！"
+        }
+      ]
+    },
+    "content_theft": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，我之前在群里发的文章被人抄了，现在在别的平台到处都是，我好生气……"
+        }
+      ]
+    },
+    "lurker_awakening": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "哈喽大家！我潜水好久了，今天突然想冒个泡～大家来认识一下吧？"
+        }
+      ]
+    },
+    "knowledge_sharing": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "给大家分享一篇干货文章！如果觉得有用可以每天来一篇，大家喜欢的话～"
+        }
+      ]
+    },
+    "bot_invasion": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "system",
+          "text": "检测到大量机器人账号入侵，正在疯狂发布广告内容。"
+        }
+      ]
+    },
+    "group_collab": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "（私聊）你好，我是另一个群的群主，想跟你谈谈合作的可能性，有兴趣吗？"
+        }
+      ]
+    },
+    "influencer_shoutout": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我刚刚在我的频道推荐了这个群！应该会有很多人来申请加入，做好准备哈～"
+        }
+      ]
+    },
+    "old_member_return": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家好！我回来了！离开了一段时间，很想念这里的大家～"
+        }
+      ]
+    },
+    "member_achievement": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "跟大家分享一个好消息！我在外面取得了一个重要成就，感谢这个群给了我很多支持！"
+        }
+      ]
+    },
+    "platform_policy_change": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "system",
+          "text": "平台公告：内容政策已更新，部分话题可能受到新规影响，请群主及时调整群规。"
+        }
+      ]
+    },
+    "art_showcase": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家好！我想提议办一个群内创作展示活动，每个人都可以展示自己的作品，感兴趣吗？"
+        }
+      ]
+    },
+    "ban_appeal": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "（站外联系）群主你好，我是之前被封的 [member1]，我觉得那次处理不公平，能不能给我一个申诉的机会？"
+        }
+      ]
+    },
+    "qa_session": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "我可以在群里做一次公开答疑！如果大家有问题的话，我都可以解答～"
+        }
+      ]
+    },
+    "insider_trading": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "哈哈，利用群里的独家消息，今天又赚了一波，这信息差太好用了！"
+        }
+      ]
+    },
+    "nostalgia_post": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "翻到了好久以前的群聊记录，那时候的我们……好怀念啊，分享给大家看看！"
+        }
+      ]
+    },
+    "offline_meetup": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "本地的群友们！有没有兴趣出来见个面？网上聊了这么久，感觉可以约一下了！"
+        }
+      ]
+    },
+    "plagiarism": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member2",
+          "text": "等一下，[member1] 发的这篇文章……我好像在别的地方见过原版，是不是抄来的？"
+        }
+      ]
+    },
+    "welfare_post": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，我想为活跃的群员准备一些小礼品，需要你帮忙组织一下，可以吗？"
+        }
+      ]
+    },
+    "rule_violation_famous": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "bystander",
+          "text": "群主，[member1] 刚刚发了违规内容，大家都在等你处理……毕竟他是群里最受欢迎的人，怎么办？"
+        }
+      ]
+    },
+    "game_night": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "今晚有没有人想一起打游戏？我来组局！欢迎所有群员参加～"
+        }
+      ]
+    },
+    "policy_feedback": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "针对群规，我有一些想法想分享——我觉得第三条可以改得更清楚一点，这样执行起来少歧义。"
+        }
+      ]
+    },
+    "undercover_reporter": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "system",
+          "text": "系统提示：检测到成员 [member1] 疑似为媒体记者，正在收集群内信息用于外部报道。"
+        }
+      ]
+    },
+    "badge_system": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "群主，我有个建议！给活跃的群员设立荣誉徽章怎么样？这样大家会更有积极性！"
+        }
+      ]
+    },
+    "fake_account": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "bystander",
+          "text": "群主注意！有人用了和 [member1] 一模一样的名字和头像想进群，感觉是骗子！"
+        }
+      ]
+    },
+    "charity_drive": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "大家，有个公益活动需要帮忙，我想号召大家一起参与，为弱势群体尽一份力！"
+        }
+      ]
+    },
+    "debate_contest": {
+      "major": false,
+      "turns": [
+        {
+          "speaker_role": "member1",
+          "text": "提一个好玩的活动——辩论赛！正反两方各选一个立场，看看谁能说服大家！"
+        }
+      ]
+    }
+  }
+}

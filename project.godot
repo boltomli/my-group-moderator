@@ -31,6 +31,7 @@ SteamManager="*res://scripts/SteamManager.gd"
 SaveManager="*res://scripts/SaveManager.gd"
 UnlockManager="*res://scripts/UnlockManager.gd"
 AudioManager="*res://scripts/AudioManager.gd"
+ContentProvider="*res://scripts/ContentProvider.gd"
 
 [display]
 
