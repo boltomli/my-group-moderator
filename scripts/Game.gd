@@ -283,22 +283,38 @@ func _push_feed_system(text: String) -> void:
 # ── Compact chat/repost text generators ──────────────────────────────────────
 # These produce short, realistic-looking feed lines instead of narration blocks.
 
+# Resolve the canonical speaker name for an event from member domain data.
+# Prefers member1_id (primary actor), falls back to member2_id, then returns "".
+# Never extracts names from narration text tokens.
+func _resolve_event_speaker(event_data: Dictionary) -> String:
+	# Primary actor: member1_id set by EventManager._prepare_event()
+	if event_data.has("member1_id"):
+		var m1_id_val = event_data["member1_id"]
+		if m1_id_val != null:
+			var m1_id: int = int(m1_id_val)
+			if m1_id > 0:
+				var m1: Dictionary = MemberGenerator.get_member(m1_id)
+				if not m1.is_empty():
+					return m1.get("username", "")
+	# Secondary actor: member2_id (used for drama events with two participants)
+	if event_data.has("member2_id"):
+		var m2_id_val = event_data["member2_id"]
+		if m2_id_val != null:
+			var m2_id: int = int(m2_id_val)
+			if m2_id > 0:
+				var m2: Dictionary = MemberGenerator.get_member(m2_id)
+				if not m2.is_empty():
+					return m2.get("username", "")
+	return ""
+
 # Generate a compact single-line chat-style text for an event.
 # Format: "MemberName: short message" – stays under ~50 chars visible.
+# Speaker name comes from canonical member identity (member1_id/member2_id),
+# never from heuristic text token scanning.
 func _compact_chat_text(event_data: Dictionary) -> String:
 	var category: String = event_data.get("category", "")
 	var title: String = event_data.get("title", "事件")
-	var full_text: String = event_data.get("text", "")
-	var member_name: String = ""
-
-	# Extract the first member name if present (replace placeholders were already
-	# applied in EventManager._prepare_event before we receive event_data here).
-	# We look for a short word that doesn't contain {.
-	var words: Array = full_text.split(" ")
-	for w in words:
-		if w.length() > 1 and not w.contains("{") and not w.contains("【") and not w.contains("】"):
-			member_name = w
-			break
+	var member_name: String = _resolve_event_speaker(event_data)
 
 	# Map category → brief realistic in-world chat snippet
 	match category:
