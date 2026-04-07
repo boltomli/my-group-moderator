@@ -260,6 +260,7 @@ func _push_feed_system(text: String) -> void:
 	var entry: Dictionary = {
 		"id": _next_feed_id(),
 		"type": "system",
+		"presentation": "system",
 		"text": text,
 		"actionable": false,
 		"resolved": false
@@ -267,12 +268,119 @@ func _push_feed_system(text: String) -> void:
 	feed_items.append(entry)
 	_render_feed()
 
+# ── Compact chat/repost text generators ──────────────────────────────────────
+# These produce short, realistic-looking feed lines instead of narration blocks.
+
+# Generate a compact single-line chat-style text for an event.
+# Format: "MemberName: short message" – stays under ~50 chars visible.
+func _compact_chat_text(event_data: Dictionary) -> String:
+	var category: String = event_data.get("category", "")
+	var title: String = event_data.get("title", "事件")
+	var full_text: String = event_data.get("text", "")
+	var member_name: String = ""
+
+	# Extract the first member name if present (replace placeholders were already
+	# applied in EventManager._prepare_event before we receive event_data here).
+	# We look for a short word that doesn't contain {.
+	var words: Array = full_text.split(" ")
+	for w in words:
+		if w.length() > 1 and not w.contains("{") and not w.contains("【") and not w.contains("】"):
+			member_name = w
+			break
+
+	# Map category → brief realistic in-world chat snippet
+	match category:
+		"moderation":
+			if member_name != "":
+				return member_name + "：" + _short_moderation_snippet(title)
+			return "⚠ " + title
+		"drama":
+			if member_name != "":
+				return member_name + " 和其他成员起了争执"
+			return "💢 " + title
+		"growth":
+			if member_name != "":
+				return member_name + "：" + _short_growth_snippet(title)
+			return "📈 " + title
+		_:
+			if member_name != "":
+				return member_name + "：" + title
+			return title
+
+func _short_moderation_snippet(title: String) -> String:
+	# Return a very short in-world message relevant to the event title
+	var snippets: Dictionary = {
+		"可疑链接": "点这个链接，大家快看！",
+		"刷屏轰炸": "哈哈哈哈哈哈哈哈哈哈哈哈哈",
+		"成员投诉": "管理能不能管一管啊",
+		"违规行为": "这也太过分了吧",
+		"广告营销": "❗限时优惠快来看！",
+	}
+	for key in snippets:
+		if title.contains(key):
+			return snippets[key]
+	return "（违规内容，需处理）"
+
+func _short_growth_snippet(title: String) -> String:
+	var snippets: Dictionary = {
+		"新人入群": "大家好！刚加入，请多关照～",
+		"活动策划": "我来组织活动，有兴趣吗？",
+		"爆款分享": "分享个超好笑的视频！",
+		"管理员申请": "我想申请成为管理员",
+		"晋升申请": "希望能为群组做更多贡献",
+	}
+	for key in snippets:
+		if title.contains(key):
+			return snippets[key]
+	return "有消息分享～"
+
+# Generate a compact two-line repost-style card text.
+# Format: "↩ [转发] Title" on first line, brief excerpt on second.
+func _compact_repost_text(event_data: Dictionary) -> String:
+	var title: String = event_data.get("title", "事件")
+	var full_text: String = event_data.get("text", "")
+	# Truncate full text to ~35 chars for the excerpt line
+	var excerpt: String = full_text
+	if excerpt.length() > 35:
+		excerpt = excerpt.substr(0, 33) + "…"
+	return "↩ " + title + "\n" + excerpt
+
 func _push_feed_event(event_data: Dictionary) -> String:
 	var entry_id: String = _next_feed_id()
+	var category: String = event_data.get("category", "")
+
+	# Choose compact presentation: drama/moderation→chat style, growth→repost style.
+	# Use alternating logic: even-indexed items get chat, odd-indexed repost,
+	# with category biasing the decision for a natural mixed feel.
+	var presentation: String
+	var compact_text: String
+	var use_repost: bool
+
+	match category:
+		"growth":
+			# Growth events tend to be share/repost-style content
+			use_repost = true
+		"drama":
+			# Drama events are chat-style (member-to-member)
+			use_repost = false
+		"moderation":
+			# Moderation events mix both; alternate by feed item count
+			use_repost = (feed_items.size() % 2 == 0)
+		_:
+			use_repost = false
+
+	if use_repost:
+		presentation = "repost"
+		compact_text = _compact_repost_text(event_data)
+	else:
+		presentation = "chat"
+		compact_text = _compact_chat_text(event_data)
+
 	var entry: Dictionary = {
 		"id": entry_id,
 		"type": "event",
-		"text": "【" + event_data.get("category", "普通") + "】" + event_data.get("title", "事件") + "\n" + event_data.get("text", ""),
+		"presentation": presentation,
+		"text": compact_text,
 		"actionable": true,
 		"resolved": false,
 		"event_data": event_data,
@@ -286,7 +394,7 @@ func _push_feed_event(event_data: Dictionary) -> String:
 	return entry_id
 
 func _push_feed_idle() -> void:
-	_push_feed_system("💤 当前无待处理事项 – 等待新事件...")
+	_push_feed_system("💤 暂无新事件 – 等待中...")
 
 func _push_feed_result(text: String) -> void:
 	_push_feed_system("✅ " + text)
@@ -314,56 +422,184 @@ func _render_feed() -> void:
 		child.queue_free()
 
 	for entry in feed_items:
-		var row: Panel = Panel.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		feed_list.add_child(row)
+		var presentation: String = entry.get("presentation", "system")
+		var is_selected: bool = entry["id"] == selected_feed_id
+		var is_actionable: bool = entry.get("actionable", false)
+		var is_resolved: bool = entry.get("resolved", false)
 
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		if entry["id"] == selected_feed_id:
-			style.bg_color = Color(0.25, 0.42, 0.62, 0.85)
-		elif entry["actionable"] and not entry["resolved"]:
-			style.bg_color = Color(0.22, 0.28, 0.36, 0.9)
+		if presentation == "repost":
+			_render_feed_repost(entry, is_selected, is_actionable, is_resolved)
+		elif presentation == "chat":
+			_render_feed_chat(entry, is_selected, is_actionable, is_resolved)
 		else:
-			style.bg_color = Color(0.14, 0.16, 0.22, 0.7)
-		style.corner_radius_top_left = 5
-		style.corner_radius_top_right = 5
-		style.corner_radius_bottom_right = 5
-		style.corner_radius_bottom_left = 5
-		row.add_theme_stylebox_override("panel", style)
-
-		var lbl: Label = Label.new()
-		lbl.layout_mode = 1
-		lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		lbl.offset_left = 8.0
-		lbl.offset_top = 4.0
-		lbl.offset_right = -8.0
-		lbl.offset_bottom = -4.0
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 13)
-
-		var prefix: String = ""
-		if entry["actionable"] and not entry["resolved"]:
-			prefix = "❗ "
-		elif entry["resolved"]:
-			prefix = "☑ "
-
-		lbl.text = prefix + entry["text"]
-		row.add_child(lbl)
-
-		# Make the row tall enough for content
-		row.custom_minimum_size = Vector2(0, max(40, lbl.get_line_count() * 18 + 16))
-
-		# Capture the entry id for the closure
-		var eid: String = entry["id"]
-		if entry["actionable"] and not entry["resolved"]:
-			row.gui_input.connect(func(event: InputEvent):
-				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-					_on_feed_item_selected(eid)
-			)
+			_render_feed_system_row(entry, is_selected, is_actionable, is_resolved)
 
 	# Scroll to bottom
 	await get_tree().process_frame
 	feed_scroll.scroll_vertical = feed_scroll.get_v_scroll_bar().max_value
+
+# Render a compact single-line chat-style feed row (~30px tall).
+func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 30)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	if is_selected:
+		style.bg_color = Color(0.20, 0.38, 0.60, 0.90)
+		style.border_width_left = 3
+		style.border_color = Color(0.4, 0.7, 1.0, 1.0)
+	elif is_actionable and not is_resolved:
+		style.bg_color = Color(0.20, 0.26, 0.34, 0.85)
+	else:
+		style.bg_color = Color(0.12, 0.14, 0.20, 0.60)
+	row.add_theme_stylebox_override("panel", style)
+
+	# Compact HBox: indicator dot + text, all on one line
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.layout_mode = 1
+	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 6.0
+	hbox.offset_top = 2.0
+	hbox.offset_right = -6.0
+	hbox.offset_bottom = -2.0
+	hbox.add_theme_constant_override("separation", 4)
+	row.add_child(hbox)
+
+	# Small colored dot/indicator
+	var dot: Label = Label.new()
+	dot.add_theme_font_size_override("font_size", 10)
+	if is_actionable and not is_resolved:
+		dot.text = "❗"
+		dot.modulate = Color(1.0, 0.75, 0.2, 1.0)
+	elif is_resolved:
+		dot.text = "✓"
+		dot.modulate = Color(0.5, 0.8, 0.5, 0.7)
+	else:
+		dot.text = "·"
+		dot.modulate = Color(0.5, 0.6, 0.7, 0.8)
+	hbox.add_child(dot)
+
+	var lbl: Label = Label.new()
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.clip_text = true
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.text = entry.get("text", "")
+	if is_resolved:
+		lbl.modulate = Color(0.55, 0.60, 0.65, 0.75)
+	elif is_actionable:
+		lbl.modulate = Color(0.90, 0.92, 0.96, 1.0)
+	else:
+		lbl.modulate = Color(0.70, 0.74, 0.80, 0.85)
+	hbox.add_child(lbl)
+
+	# Click handler for actionable items
+	var eid: String = entry["id"]
+	if is_actionable and not is_resolved:
+		row.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_on_feed_item_selected(eid)
+		)
+
+# Render a compact two-line repost/forward-style feed row (~44px tall).
+func _render_feed_repost(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 44)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	# Repost cards have a slightly different left accent
+	if is_selected:
+		style.bg_color = Color(0.18, 0.32, 0.50, 0.90)
+		style.border_width_left = 3
+		style.border_color = Color(0.5, 0.85, 0.65, 1.0)
+	elif is_actionable and not is_resolved:
+		style.bg_color = Color(0.17, 0.22, 0.28, 0.88)
+		style.border_width_left = 2
+		style.border_color = Color(0.35, 0.60, 0.50, 0.7)
+	else:
+		style.bg_color = Color(0.11, 0.13, 0.18, 0.60)
+	row.add_theme_stylebox_override("panel", style)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.layout_mode = 1
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.offset_left = 8.0
+	vbox.offset_top = 4.0
+	vbox.offset_right = -8.0
+	vbox.offset_bottom = -4.0
+	vbox.add_theme_constant_override("separation", 2)
+	row.add_child(vbox)
+
+	# Line 1: header (title with ↩ prefix + actionable indicator)
+	var lines: Array = entry.get("text", "").split("\n")
+	var header_text: String = lines[0] if lines.size() > 0 else ""
+	var excerpt_text: String = lines[1] if lines.size() > 1 else ""
+
+	var header: Label = Label.new()
+	header.clip_text = true
+	header.add_theme_font_size_override("font_size", 12)
+	if is_actionable and not is_resolved:
+		header.text = "❗ " + header_text
+		header.modulate = Color(1.0, 0.88, 0.55, 1.0)
+	elif is_resolved:
+		header.text = "✓ " + header_text
+		header.modulate = Color(0.55, 0.60, 0.65, 0.75)
+	else:
+		header.text = header_text
+		header.modulate = Color(0.80, 0.86, 0.92, 1.0)
+	vbox.add_child(header)
+
+	# Line 2: excerpt (muted, smaller)
+	if excerpt_text != "":
+		var excerpt: Label = Label.new()
+		excerpt.clip_text = true
+		excerpt.add_theme_font_size_override("font_size", 11)
+		excerpt.text = excerpt_text
+		excerpt.modulate = Color(0.55, 0.62, 0.70, 0.80) if not is_resolved else Color(0.40, 0.45, 0.50, 0.60)
+		vbox.add_child(excerpt)
+
+	# Click handler for actionable items
+	var eid: String = entry["id"]
+	if is_actionable and not is_resolved:
+		row.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_on_feed_item_selected(eid)
+		)
+
+# Render a compact single-line system/notification row (~26px tall).
+func _render_feed_system_row(entry: Dictionary, _is_selected: bool, _is_actionable: bool, _is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 26)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.12, 0.16, 0.50)
+	row.add_theme_stylebox_override("panel", style)
+
+	var lbl: Label = Label.new()
+	lbl.layout_mode = 1
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.offset_left = 8.0
+	lbl.offset_top = 2.0
+	lbl.offset_right = -8.0
+	lbl.offset_bottom = -2.0
+	lbl.clip_text = true
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.text = entry.get("text", "")
+	lbl.modulate = Color(0.60, 0.65, 0.72, 0.80)
+	row.add_child(lbl)
 
 func _on_feed_item_selected(entry_id: String) -> void:
 	if entry_id in resolved_ids:
@@ -1123,9 +1359,20 @@ func load_shell_save_data(data: Dictionary) -> void:
 	# Restore feed items, ensuring each entry has all expected keys.
 	feed_items.clear()
 	for raw in data.get("feed_items", []):
+		var raw_type: String = raw.get("type", "system")
+		# Infer presentation for legacy saves that lack the "presentation" field.
+		# Legacy event entries did not have a presentation type; default to "chat"
+		# so they still render compactly rather than as large narration blocks.
+		var raw_presentation: String = raw.get("presentation", "")
+		if raw_presentation == "":
+			if raw_type == "event":
+				raw_presentation = "chat"
+			else:
+				raw_presentation = "system"
 		var entry: Dictionary = {
 			"id": raw.get("id", _next_feed_id()),
-			"type": raw.get("type", "system"),
+			"type": raw_type,
+			"presentation": raw_presentation,
 			"text": raw.get("text", ""),
 			"actionable": raw.get("actionable", false),
 			"resolved": raw.get("resolved", false)
