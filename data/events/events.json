@@ -90,6 +90,17 @@
       ]
     },
     {
+      "id": "social_contract",
+      "title": "群内公约讨论",
+      "text": "{member1} 提议制定一份群内社交公约，明确成员行为准则，群里对此讨论热烈。",
+      "category": "drama",
+      "choices": [
+        {"text": "采纳建议，制定公约", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 12}], "action": {"type": "add_rule", "text": "群内社交公约：尊重他人、理性讨论、不人身攻击"}},
+        {"text": "修订现有群规", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}], "action": {"type": "add_rule", "text": "群规更新：强调文明用语与互相尊重"}},
+        {"text": "认为现有规则已足够", "outcomes": [{"stat": "morale", "amount": -3}, {"stat": "reputation", "amount": 3}]}
+      ]
+    },
+    {
       "id": "viral_post",
       "title": "爆款分享",
       "text": "{member1} 分享了一条超火的内容，大量外部用户因此申请加入群组。",
