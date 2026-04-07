@@ -182,3 +182,10 @@ func _empty_dialogue() -> Dictionary:
 		"turns": [],
 		"major": false
 	}
+
+## Load a single dialogue file from an arbitrary path and merge into cache.
+## Used by tests to verify graceful degradation on malformed JSON files.
+## Returns true if at least one dialogue was loaded from the file, false otherwise.
+## On malformed/invalid JSON, logs a warning and returns false (no crash).
+func load_dialogue_file_for_test(file_path: String) -> bool:
+	return _load_dialogue_file(file_path)

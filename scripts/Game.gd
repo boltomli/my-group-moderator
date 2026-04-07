@@ -363,7 +363,9 @@ func _get_bubble_text(event_data: Dictionary) -> String:
 # speaker_role can be: "member1" | "member2" | "bystander" | "system"
 # member1/member2 map to event_data's member1_id/member2_id respectively.
 # bystander picks a random active non-observer member that differs from member1/member2.
-func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) -> Dictionary:
+# bystander_cache: optional Dictionary to cache bystander resolution per event instance so
+# repeated bystander turns in the same dialogue always resolve to the same member.
+func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary, bystander_cache: Dictionary = {}) -> Dictionary:
 	match speaker_role:
 		"member1":
 			if event_data.has("member1_id"):
@@ -384,6 +386,9 @@ func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) 
 						if not m2.is_empty():
 							return m2
 		"bystander":
+			# Return cached bystander if already resolved for this event instance.
+			if bystander_cache.has("bystander"):
+				return bystander_cache["bystander"]
 			# Pick a random active member that is not member1 or member2
 			var exclude_ids: Array[int] = []
 			if event_data.has("member1_id") and event_data["member1_id"] != null:
@@ -395,12 +400,18 @@ func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) 
 				var mid: int = m.get("id", -1)
 				if mid not in exclude_ids and not ModerationManager.is_observer(mid):
 					candidates.append(m)
+			var resolved: Dictionary = {}
 			if candidates.size() > 0:
-				return candidates[randi() % candidates.size()]
-			# Fall back to any active member
-			var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
-			if all_members.size() > 0:
-				return all_members[randi() % all_members.size()]
+				resolved = candidates[randi() % candidates.size()]
+			else:
+				# Fall back to any active member
+				var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
+				if all_members.size() > 0:
+					resolved = all_members[randi() % all_members.size()]
+			# Cache the resolved bystander for this event instance.
+			if not resolved.is_empty():
+				bystander_cache["bystander"] = resolved
+			return resolved
 		"system":
 			pass  # system turns render without a speaker member
 	return {}
@@ -463,6 +474,10 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 	var event_template_id: String = event_data.get("id", "")
 	var last_actionable_id: String = ""
 
+	# Per-event bystander cache: ensures repeated bystander turns in the same
+	# dialogue sequence always resolve to the same concrete member.
+	var bystander_cache: Dictionary = {}
+
 	# Pre-build all turn entries (IDs allocated now so they are stable).
 	var built_entries: Array[Dictionary] = []
 	for i in range(turns.size()):
@@ -471,7 +486,7 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 		var text: String = turn.get("text", "")
 		var is_last_turn: bool = (i == turns.size() - 1)
 
-		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data, bystander_cache)
 		var username: String = speaker_member.get("username", "")
 		var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
@@ -545,15 +560,16 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
 	var entry_id: String = _next_feed_id()
 
-	# Determine text: use first turn if available, else fallback
+	# Determine text: use first turn from ContentProvider data.
+	# Events must get text from ContentProvider — no compact-text fallback.
 	var bubble_text: String = ""
 	var speaker_role: String = "member1"
 	if turns.size() > 0:
 		var first_turn: Dictionary = turns[0]
 		bubble_text = first_turn.get("text", "")
 		speaker_role = first_turn.get("speaker_role", "member1")
-	if bubble_text.is_empty():
-		bubble_text = _compact_bubble_text(event_data)
+	# If ContentProvider returned no text (missing dialogue entry), leave empty —
+	# the entry still renders as a bubble so the player can make a choice.
 
 	# Resolve speaker for this single turn
 	var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)

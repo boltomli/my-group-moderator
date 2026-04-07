@@ -8,7 +8,8 @@ extends Node
 ##   M1-CPR-002: Local JSON mock files exist at res://data/dialogues/ and
 ##               ContentProvider loads them successfully at startup
 ##   M1-CPR-003: When JSON mock is missing or malformed, ContentProvider
-##               gracefully returns empty/default data without crash
+##               gracefully returns empty/default data without crash.
+##               Tested via ContentProvider's real _load_dialogue_file() path.
 ##   M1-CPR-004: Mock JSON contains at least one multi-turn dialogue (major=true,
 ##               ≥2 turns) and at least one single-turn entry (major=false)
 
@@ -84,9 +85,9 @@ func _run_verification() -> void:
 	else:
 		print("  PASS: EventManager.get_event_dialogue('drama_fight') works correctly")
 
-	# ── M1-CPR-003: Graceful degradation on missing/malformed ID ─────────────
-	# Request dialogue for a non-existent event ID — should not crash and return
-	# empty default data
+	# ── M1-CPR-003: Graceful degradation on missing/malformed JSON ────────────
+	# Part A: Request dialogue for a non-existent event ID — should not crash and return
+	# empty default data.
 	var missing_dialogue: Dictionary = ContentProvider.get_dialogue("this_event_does_not_exist_xyz")
 	if missing_dialogue.is_empty():
 		failures.append("M1-CPR-003: get_dialogue for missing ID returned empty Dictionary " +
@@ -104,37 +105,55 @@ func _run_verification() -> void:
 		if turns != null and major != null:
 			print("  PASS: Missing event ID returns graceful default (turns=[], major=false)")
 
-	# Test that ContentProvider handles a deliberately malformed file gracefully.
-	# We write a temp malformed file, call the internal loader, and verify no crash.
-	var temp_dir: DirAccess = DirAccess.open("user://")
-	if temp_dir == null:
-		failures.append("M1-CPR-003: Cannot open user:// for temp file test")
+	# Part B: Write a REAL malformed JSON file to a temp location in user://,
+	# then call ContentProvider's real loader path on it.
+	# This exercises the actual _load_dialogue_file() error handling code path,
+	# not just the missing-event graceful API.
+	var malformed_path: String = "user://cpr_malformed_test.json"
+	var tmp_file: FileAccess = FileAccess.open(malformed_path, FileAccess.WRITE)
+	if tmp_file == null:
+		failures.append("M1-CPR-003: Cannot write temp malformed file to user://")
 	else:
-		# Write malformed JSON to a temp location (not dialogues dir to avoid polluting cache)
-		var temp_path: String = "user://malformed_test.json"
-		var tmp_file: FileAccess = FileAccess.open(temp_path, FileAccess.WRITE)
-		if tmp_file:
-			tmp_file.store_string("{ this is not valid JSON }")
-			tmp_file.close()
+		tmp_file.store_string("{ this is NOT valid JSON at all !!!")
+		tmp_file.close()
 
-			# We test the internal loader via a fresh ContentProvider-like call.
-			# The public API for graceful degradation is: get_dialogue() for unknown id.
-			# The file-level graceful handling was already tested above by just loading
-			# the project without crash. Additionally, verify get_dialogue on an event
-			# that would be in a malformed file returns empty turns without crash:
-			var graceful: Dictionary = ContentProvider.get_dialogue("nonexistent_from_malformed_file")
-			if not graceful.has("turns"):
-				failures.append("M1-CPR-003: get_dialogue for malformed-context ID lacks 'turns'")
-			else:
-				print("  PASS: ContentProvider gracefully handles missing/malformed lookup")
-
-			# Cleanup
-			var cleanup_dir: DirAccess = DirAccess.open("user://")
-			if cleanup_dir:
-				cleanup_dir.remove("malformed_test.json")
+		# Call ContentProvider's real file loader on the malformed file.
+		# Must return false (parse error) and NOT crash.
+		var result: bool = ContentProvider.load_dialogue_file_for_test(malformed_path)
+		if result:
+			failures.append("M1-CPR-003: load_dialogue_file_for_test on malformed JSON returned true — expected false")
 		else:
-			push_warning("ContentProviderVerifier: Could not write temp malformed file — skipping that sub-check")
-			print("  SKIP: Malformed file write test (user:// write failed)")
+			print("  PASS: ContentProvider gracefully handled malformed JSON file (returned false, no crash)")
+
+		# Verify ContentProvider still functions correctly after the malformed load attempt.
+		var still_works: Dictionary = ContentProvider.get_dialogue("drama_fight")
+		if still_works.get("turns", []).is_empty():
+			failures.append("M1-CPR-003: ContentProvider non-functional after malformed file load")
+		else:
+			print("  PASS: ContentProvider still functional after malformed file load (" +
+				str(still_works["turns"].size()) + " turns for drama_fight)")
+
+		# Cleanup
+		var cleanup: DirAccess = DirAccess.open("user://")
+		if cleanup != null:
+			cleanup.remove("cpr_malformed_test.json")
+
+	# Part C: Test with a structurally valid JSON but wrong structure (missing "dialogues" key).
+	var bad_structure_path: String = "user://cpr_badstruct_test.json"
+	var bad_file: FileAccess = FileAccess.open(bad_structure_path, FileAccess.WRITE)
+	if bad_file != null:
+		bad_file.store_string('{"not_dialogues": {"event_x": {"turns": [], "major": false}}}')
+		bad_file.close()
+
+		var bad_result: bool = ContentProvider.load_dialogue_file_for_test(bad_structure_path)
+		if bad_result:
+			failures.append("M1-CPR-003: load_dialogue_file_for_test on wrong-structure JSON returned true — expected false")
+		else:
+			print("  PASS: ContentProvider gracefully handled wrong-structure JSON (returned false, no crash)")
+
+		var cleanup2: DirAccess = DirAccess.open("user://")
+		if cleanup2 != null:
+			cleanup2.remove("cpr_badstruct_test.json")
 
 	# ── M1-CPR-004: At least one multi-turn (major=true, ≥2 turns) and one single-turn ──
 	var has_multi_turn: bool = false

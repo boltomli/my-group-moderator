@@ -5,7 +5,10 @@ extends Node
 ## Covers:
 ##   M1-CAD-001: MIN_ITEMS_PER_DAY == 1 and MAX_ITEMS_PER_DAY == 2
 ##   M1-CAD-002: surface_day_events() across 10 consecutive days always returns count in [1, 2]
-##   M1-CAD-003: A pre-M1 save loads without error and next day uses the new 1-2 cadence
+##   M1-CAD-003: A pre-M1 save loads without error (via SaveManager.load_game()) and
+##               the next day uses the new 1-2 cadence through the production flow.
+
+const TEST_SLOT: int = 97  # Dedicated slot to avoid disturbing real saves
 
 func _ready() -> void:
 	call_deferred("_run_verification")
@@ -52,13 +55,13 @@ func _run_verification() -> void:
 	if all_in_range:
 		print("  PASS: All 10 days returned counts in [1, 2]")
 
-	# ── M1-CAD-003: Pre-M1 save loads without error; next day uses new cadence
+	# ── M1-CAD-003: Pre-M1 save loads via SaveManager.load_game(); next day uses new cadence
 	# Build a minimal legacy save that resembles a pre-M1 format
 	# (missing shell_state, no event cadence fields)
 	var legacy_save: Dictionary = {
 		"version": "1.0.0",
 		"timestamp": "2025-01-01T00:00:00",
-		"slot": 1,
+		"slot": TEST_SLOT,
 		"game_state": {
 			"member_count": 20,
 			"morale": 60,
@@ -67,84 +70,67 @@ func _run_verification() -> void:
 			"current_day": 5,
 			"group_level": 1,
 			"member_days": 100
-			# Intentionally no pacing_mode, items_surfaced_today
+			# Intentionally no pacing_mode, dialogue_speed, items_surfaced_today
 		},
 		"members": [],
 		"event_state": {
 			"pending_events": [],
 			"delayed_consequences": [],
 			"recent_events": []
-			# Intentionally old format
 		},
 		"moderation_state": {}
 		# Intentionally no shell_state
 	}
 
-	# Write the legacy save to a test slot file
-	var test_save_path: String = "user://saves/save_cadence_test.json"
+	# Write the legacy save to the dedicated test slot
+	var save_path: String = SaveManager.get_save_path(TEST_SLOT)
+	# Ensure saves directory exists
 	var dir: DirAccess = DirAccess.open("user://")
-	if not dir.dir_exists("saves"):
+	if dir != null and not dir.dir_exists("saves"):
 		dir.make_dir("saves")
 
-	var file: FileAccess = FileAccess.open(test_save_path, FileAccess.WRITE)
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
-		failures.append("M1-CAD-003: Could not create test save file")
+		failures.append("M1-CAD-003: Could not create test save file at " + save_path)
 	else:
 		file.store_string(JSON.stringify(legacy_save, "\t"))
 		file.close()
+		print("  PASS: Legacy save written to slot " + str(TEST_SLOT))
 
-		# Attempt to load the legacy save through SaveManager
-		# We simulate what SaveManager.load_game does for the state portion
-		var load_file: FileAccess = FileAccess.open(test_save_path, FileAccess.READ)
-		if load_file == null:
-			failures.append("M1-CAD-003: Could not re-open test save file")
+		# Load the legacy save through the REAL SaveManager.load_game() path
+		var loaded: bool = SaveManager.load_game(TEST_SLOT)
+		if not loaded:
+			failures.append("M1-CAD-003: SaveManager.load_game() returned false for pre-M1 save")
 		else:
-			var json_str: String = load_file.get_as_text()
-			load_file.close()
+			print("  PASS: SaveManager.load_game() returned true for pre-M1 save")
+			print("  Restored day: " + str(GameState.current_day))
 
-			var json: JSON = JSON.new()
-			var parse_result: int = json.parse(json_str)
-			if parse_result != OK:
-				failures.append("M1-CAD-003: Legacy save JSON parse failed (error " + str(parse_result) + ")")
+			# Verify the game state was restored correctly (current_day = 5 from legacy save)
+			if GameState.current_day != 5:
+				failures.append("M1-CAD-003: Restored current_day = " + str(GameState.current_day) + ", expected 5")
 			else:
-				var save_data: Dictionary = json.data
+				print("  PASS: current_day restored to 5 from legacy save")
 
-				# Restore autoload state (mimic SaveManager.load_game behavior)
-				if save_data.has("game_state"):
-					GameState.load_save_data(save_data["game_state"])
-				if save_data.has("event_state"):
-					EventManager.load_save_data(save_data["event_state"])
-				if save_data.has("moderation_state"):
-					ModerationManager.load_save_data(save_data["moderation_state"])
-				else:
-					ModerationManager.reset()
+			# Now simulate the NEXT day using the new cadence
+			# Members were empty in the legacy save, so initialize for the next day
+			MemberGenerator.initialize_group(10)
+			EventManager.pending_events.clear()
+			EventManager.recent_events.clear()
 
-				print("  PASS: Legacy save loaded without error")
-				print("  Restored day: " + str(GameState.current_day))
+			var members_post_load: Array = MemberGenerator.get_members_data()
+			var post_load_count: int = EventManager.surface_day_events(members_post_load)
 
-				# Verify the game state was restored (current_day = 5 from legacy save)
-				if GameState.current_day != 5:
-					failures.append("M1-CAD-003: Restored current_day = " + str(GameState.current_day) + ", expected 5")
-				else:
-					print("  PASS: current_day restored to 5 from legacy save")
+			if post_load_count < 1 or post_load_count > 2:
+				failures.append("M1-CAD-003: After loading legacy save via SaveManager, next day surfaced " +
+					str(post_load_count) + " events, expected [1, 2]")
+			else:
+				print("  PASS: After loading legacy save via SaveManager.load_game(), next day surfaced " +
+					str(post_load_count) + " events (in [1, 2])")
 
-				# Now simulate the NEXT day using the new cadence
-				MemberGenerator.initialize_group(10)
-				EventManager.pending_events.clear()
-				EventManager.recent_events.clear()
-
-				var members_post_load: Array = MemberGenerator.get_members_data()
-				var post_load_count: int = EventManager.surface_day_events(members_post_load)
-
-				if post_load_count < 1 or post_load_count > 2:
-					failures.append("M1-CAD-003: After loading legacy save, next day surfaced " + str(post_load_count) + " events, expected [1, 2]")
-				else:
-					print("  PASS: After legacy save load, next day surfaced " + str(post_load_count) + " events (in [1, 2])")
-
-		# Cleanup test file
-		var clean_dir: DirAccess = DirAccess.open("user://saves/")
-		if clean_dir:
-			clean_dir.remove("save_cadence_test.json")
+		# Cleanup test slot
+		if SaveManager.has_save(TEST_SLOT):
+			SaveManager.delete_save(TEST_SLOT)
+			print("  Cleaned up test slot " + str(TEST_SLOT))
 
 	_report(failures)
 

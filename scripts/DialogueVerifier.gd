@@ -6,7 +6,9 @@ extends Node
 ##   M1-DLG-001: Events tagged as major produce ≥ 2 distinct speaker turns
 ##               before the player is prompted for a choice
 ##   M1-DLG-002: Each dialogue turn identifies a distinct speaker with that
-##               speaker's avatar_seed + username; at least 2 different speakers appear
+##               speaker's avatar_seed + username; at least 2 different speakers appear.
+##               Bystander speaker is cached per dialogue sequence so repeated
+##               bystander turns resolve to the same concrete member (stability).
 ##   M1-DLG-003: Non-major (minor) events render as a single chat bubble
 ##               followed immediately by the choice panel
 ##   M1-DLG-004: A multi-turn dialogue with 3 scripted turns produces exactly
@@ -75,7 +77,7 @@ func _run_verification() -> void:
 			]
 		}
 
-		# Call the multi-turn push logic
+		# Call the multi-turn push logic WITH bystander caching
 		var produced_turns: Array[Dictionary] = _simulate_push_multi_turn(test_event, drama_turns)
 
 		# M1-DLG-004: Verify exactly drama_turns.size() turns produced in correct order
@@ -141,6 +143,12 @@ func _run_verification() -> void:
 		if all_have_identity:
 			print("  PASS M1-DLG-002: All bubble turns have username + avatar_seed")
 
+		# ── M1-DLG-002 extra: Bystander speaker STABILITY across turns ────────
+		# Test that if the same event has multiple bystander turns, they resolve
+		# to the SAME concrete member (not random-per-turn).
+		# We create a 3-turn dialogue with bystander as turn 0 and turn 2.
+		_test_bystander_stability(member1, member2, members, failures)
+
 	# ── M1-DLG-003: Non-major (minor) event → single bubble, immediately actionable ──
 	var minor_dialogue: Dictionary = ContentProvider.get_dialogue("new_member_intro")
 	if minor_dialogue.is_empty():
@@ -186,7 +194,6 @@ func _run_verification() -> void:
 				print("  PASS M1-DLG-003: Single bubble carries event_data")
 
 	# ── M1-DLG-002 extra: Verify speaker role mapping ────────────────────────
-	# Test bystander resolution: should pick a member different from member1 and member2
 	_test_speaker_role_mapping(member1, member2, members, failures)
 
 	# ── M1-DLG-001 extra: Test with 2-turn event (toxic_member) ──────────────
@@ -213,12 +220,17 @@ func _run_verification() -> void:
 
 	_report(failures)
 
-# ── Simulate _push_multi_turn_event logic (mirrors Game.gd) ──────────────────
+# ── Simulate _push_multi_turn_event logic (mirrors Game.gd with bystander caching) ──────────────────
 # Returns an array of the feed entries that would be created for each turn.
+# IMPORTANT: Uses a bystander_cache so all bystander turns in the same dialogue
+# sequence resolve to the SAME concrete member — mirroring the production fix.
 func _simulate_push_multi_turn(event_data: Dictionary, turns: Array) -> Array[Dictionary]:
 	var results: Array[Dictionary] = []
 	var instance_id: String = event_data.get("instance_id", "")
 	var event_template_id: String = event_data.get("id", "")
+
+	# Per-event bystander cache: same as the production Game.gd fix.
+	var bystander_cache: Dictionary = {}
 
 	for i in range(turns.size()):
 		var turn: Dictionary = turns[i]
@@ -226,7 +238,7 @@ func _simulate_push_multi_turn(event_data: Dictionary, turns: Array) -> Array[Di
 		var text: String = turn.get("text", "")
 		var is_last_turn: bool = (i == turns.size() - 1)
 
-		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data, bystander_cache)
 		var username: String = speaker_member.get("username", "")
 		var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
@@ -269,7 +281,7 @@ func _simulate_push_single_turn(event_data: Dictionary, turns: Array) -> Array[D
 	if bubble_text.is_empty():
 		bubble_text = "(no text)"
 
-	var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+	var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data, {})
 	if speaker_member.is_empty():
 		# fallback
 		if event_data.has("member1_id"):
@@ -289,8 +301,9 @@ func _simulate_push_single_turn(event_data: Dictionary, turns: Array) -> Array[D
 		"turn_count": 1
 	}]
 
-# ── Speaker role resolution (mirrors Game.gd _resolve_turn_speaker_member) ───
-func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) -> Dictionary:
+# ── Speaker role resolution (mirrors Game.gd _resolve_turn_speaker_member with caching) ───
+# bystander_cache: shared dict for this event's bystander resolution — ensures stability.
+func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary, bystander_cache: Dictionary) -> Dictionary:
 	match speaker_role:
 		"member1":
 			if event_data.has("member1_id"):
@@ -311,6 +324,9 @@ func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) 
 						if not m2.is_empty():
 							return m2
 		"bystander":
+			# Return cached bystander if already resolved for this event.
+			if bystander_cache.has("bystander"):
+				return bystander_cache["bystander"]
 			var exclude_ids: Array[int] = []
 			if event_data.has("member1_id") and event_data["member1_id"] != null:
 				exclude_ids.append(int(event_data["member1_id"]))
@@ -321,14 +337,71 @@ func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) 
 				var mid: int = m.get("id", -1)
 				if mid not in exclude_ids and not ModerationManager.is_observer(mid):
 					candidates.append(m)
+			var resolved: Dictionary = {}
 			if candidates.size() > 0:
-				return candidates[randi() % candidates.size()]
-			var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
-			if all_members.size() > 0:
-				return all_members[randi() % all_members.size()]
+				resolved = candidates[randi() % candidates.size()]
+			else:
+				var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
+				if all_members.size() > 0:
+					resolved = all_members[randi() % all_members.size()]
+			if not resolved.is_empty():
+				bystander_cache["bystander"] = resolved
+			return resolved
 		"system":
 			pass
 	return {}
+
+# ── Test bystander speaker STABILITY across multiple bystander turns ──────────
+# This tests that when the same event has TWO bystander turns, they both
+# resolve to the SAME concrete member (cached in bystander_cache).
+func _test_bystander_stability(member1: Dictionary, member2: Dictionary, all_members: Array, failures: Array[String]) -> void:
+	print("  Testing bystander speaker stability...")
+
+	# Create a synthetic 3-turn event where turn 0 and turn 2 are both "bystander"
+	var synthetic_turns: Array = [
+		{"speaker_role": "bystander", "text": "第一条旁观者发言"},
+		{"speaker_role": "member1", "text": "member1 发言"},
+		{"speaker_role": "bystander", "text": "第二条旁观者发言（应和第一条同一人）"}
+	]
+
+	var synthetic_event: Dictionary = {
+		"id": "test_bystander_stability",
+		"instance_id": "stability_test_001",
+		"member1_id": member1.get("id"),
+		"member2_id": member2.get("id"),
+		"choices": []
+	}
+
+	var produced: Array[Dictionary] = _simulate_push_multi_turn(synthetic_event, synthetic_turns)
+	if produced.size() != 3:
+		failures.append("M1-DLG-002: Stability test: expected 3 turns, got " + str(produced.size()))
+		return
+
+	# Turn 0 and turn 2 are both bystander — they must be the SAME member.
+	var bystander_username_0: String = produced[0].get("username", "")
+	var bystander_avatar_0: int = produced[0].get("avatar_seed", -1)
+	var bystander_username_2: String = produced[2].get("username", "")
+	var bystander_avatar_2: int = produced[2].get("avatar_seed", -1)
+
+	if bystander_username_0.is_empty() or bystander_username_2.is_empty():
+		failures.append("M1-DLG-002: Bystander turns have empty username in stability test")
+	elif bystander_username_0 != bystander_username_2:
+		failures.append("M1-DLG-002: Bystander speaker CHANGED between turns: turn 0 = '" +
+			bystander_username_0 + "' vs turn 2 = '" + bystander_username_2 +
+			"' — bystander must be cached per event sequence")
+	else:
+		print("  PASS M1-DLG-002 (stability): Both bystander turns resolved to the same member: '" +
+			bystander_username_0 + "' (avatar_seed=" + str(bystander_avatar_0) + ")")
+
+	if bystander_avatar_0 != bystander_avatar_2:
+		failures.append("M1-DLG-002: Bystander avatar_seed changed between turns in stability test")
+
+	# Member1 turn (turn 1) should be member1
+	var member1_username_in_turn: String = produced[1].get("username", "")
+	if member1_username_in_turn != member1.get("username", ""):
+		failures.append("M1-DLG-002: Turn 1 (member1 role) resolved to wrong member: " + member1_username_in_turn)
+	else:
+		print("  PASS M1-DLG-002: Turn 1 (member1 role) correctly resolved to: " + member1_username_in_turn)
 
 # ── Test speaker role mapping ─────────────────────────────────────────────────
 func _test_speaker_role_mapping(member1: Dictionary, member2: Dictionary, all_members: Array, failures: Array[String]) -> void:
@@ -339,21 +412,22 @@ func _test_speaker_role_mapping(member1: Dictionary, member2: Dictionary, all_me
 	}
 
 	# member1 role should resolve to member1
-	var resolved_m1: Dictionary = _resolve_turn_speaker_member("member1", event_data)
+	var resolved_m1: Dictionary = _resolve_turn_speaker_member("member1", event_data, {})
 	if resolved_m1.get("id") != member1.get("id"):
 		failures.append("M1-DLG-002: 'member1' role resolved to wrong member: " + str(resolved_m1.get("username")))
 	else:
 		print("  PASS: 'member1' role resolved to " + member1.get("username", ""))
 
 	# member2 role should resolve to member2
-	var resolved_m2: Dictionary = _resolve_turn_speaker_member("member2", event_data)
+	var resolved_m2: Dictionary = _resolve_turn_speaker_member("member2", event_data, {})
 	if resolved_m2.get("id") != member2.get("id"):
 		failures.append("M1-DLG-002: 'member2' role resolved to wrong member: " + str(resolved_m2.get("username")))
 	else:
 		print("  PASS: 'member2' role resolved to " + member2.get("username", ""))
 
 	# bystander role should resolve to a member different from member1 and member2
-	var resolved_bystander: Dictionary = _resolve_turn_speaker_member("bystander", event_data)
+	var bystander_cache_test: Dictionary = {}
+	var resolved_bystander: Dictionary = _resolve_turn_speaker_member("bystander", event_data, bystander_cache_test)
 	if resolved_bystander.is_empty():
 		failures.append("M1-DLG-002: 'bystander' role could not be resolved to any member")
 	else:
@@ -366,8 +440,15 @@ func _test_speaker_role_mapping(member1: Dictionary, member2: Dictionary, all_me
 		else:
 			print("  PASS: 'bystander' role resolved to " + resolved_bystander.get("username", "") + " (different from m1/m2)")
 
+		# Calling again with SAME cache should return SAME member (stability)
+		var resolved_bystander_again: Dictionary = _resolve_turn_speaker_member("bystander", event_data, bystander_cache_test)
+		if resolved_bystander_again.get("id") != resolved_bystander.get("id"):
+			failures.append("M1-DLG-002: 'bystander' re-resolution returned different member — cache not working")
+		else:
+			print("  PASS: 'bystander' cache stable — same member on repeated resolution")
+
 	# system role should return empty dict
-	var resolved_sys: Dictionary = _resolve_turn_speaker_member("system", event_data)
+	var resolved_sys: Dictionary = _resolve_turn_speaker_member("system", event_data, {})
 	if not resolved_sys.is_empty():
 		failures.append("M1-DLG-002: 'system' role should return empty member dict, got: " + str(resolved_sys))
 	else:

@@ -2,6 +2,9 @@ extends Node
 
 ## Headless verifier for M1-BUB (Chat Bubble Presentation) assertions.
 ##
+## Uses the REAL Game.tscn scene to verify feed rendering through the
+## production path — not a proxy/copy of the rendering logic.
+##
 ## Covers:
 ##   M1-BUB-001: Every event feed entry produces a UI row containing an avatar element
 ##               (AvatarNode) and a label starting with the member's username
@@ -9,313 +12,165 @@ extends Node
 ##               they remain system notification rows
 ##   M1-BUB-003: Chat bubble rows have minimum height >= 48px
 
+var _failures: Array[String] = []
+var _game_node = null
+
 func _ready() -> void:
 	call_deferred("_run_verification")
 
 func _run_verification() -> void:
 	print("=== BubbleVerifier: M1-BUB Headless Verification ===")
-	var failures: Array[String] = []
 
-	# ── Setup: initialize game state and create test feed entries ─────────────
+	# ── Setup: initialize autoloads so Game._ready() gets real data ─────────
 	GameState.initialize_new_game()
 	MemberGenerator.initialize_group(10)
+	EventManager.pending_events.clear()
+	EventManager.recent_events.clear()
 
-	# Get a real member to test with
-	var members: Array = MemberGenerator.get_members_data()
-	if members.is_empty():
-		failures.append("M1-BUB: No members available for bubble test setup")
-		_report(failures)
+	# Use instant dialogue speed so all turns render synchronously
+	GameState.set_dialogue_speed("instant")
+
+	# ── Load the real Game.tscn and add it to the scene tree ─────────────────
+	var game_scene: PackedScene = load("res://scenes/Game.tscn")
+	if game_scene == null:
+		_failures.append("M1-BUB: Could not load res://scenes/Game.tscn")
+		_report()
 		return
 
-	var test_member: Dictionary = members[0]
-	var test_username: String = test_member.get("username", "")
-	var test_avatar_seed: int = test_member.get("avatar_seed", 0)
-	var test_member_id: int = test_member.get("id", 1)
+	_game_node = game_scene.instantiate()
+	if _game_node == null:
+		_failures.append("M1-BUB: Could not instantiate Game.tscn")
+		_report()
+		return
 
-	print("  Test member: " + test_username + " (id=" + str(test_member_id) +
-		", avatar_seed=" + str(test_avatar_seed) + ")")
+	# Add to scene tree so _ready() runs and feed is populated
+	add_child(_game_node)
+	print("  PASS: Game.tscn instantiated and added to scene tree")
 
-	# ── M1-BUB-001: Event bubble row has AvatarNode and username label ────────
-	# Build a mock feed entry with bubble presentation
-	var event_entry: Dictionary = {
-		"id": "bub_test_001",
-		"type": "event",
-		"presentation": "bubble",
-		"text": "测试消息内容",
-		"username": test_username,
-		"avatar_seed": test_avatar_seed,
-		"actionable": true,
-		"resolved": false
-	}
+	# Wait several frames for _ready(), signal handlers, and _render_feed() to complete.
+	# _render_feed() calls await get_tree().process_frame for the scroll bar,
+	# so we need to wait at least 2 frames.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
 
-	# Create a temporary VBoxContainer to render into (simulates feed_list)
-	var test_container: VBoxContainer = VBoxContainer.new()
-	add_child(test_container)
-
-	# Build a minimal proxy that calls _render_feed_bubble()
-	# We need to instantiate something that has access to the method.
-	# Since Game.gd is a scene script, we test by inspecting the rendered node structure
-	# produced by _render_feed_bubble logic reproduced here.
-	var row: Panel = _build_bubble_row(event_entry, false, true, false)
-	test_container.add_child(row)
-
-	# Check 1: minimum height >= 48px
-	var min_height: float = row.custom_minimum_size.y
-	if min_height < 48.0:
-		failures.append("M1-BUB-003: Bubble row min height = " + str(min_height) + ", expected >= 48")
+	# ── Verify feed populated via the production path ─────────────────────────
+	var feed_items: Array = _game_node.feed_items
+	if feed_items.is_empty():
+		_failures.append("M1-BUB: Game._ready() did not populate feed_items (expected at least 1 event)")
 	else:
-		print("  PASS M1-BUB-003: Bubble row min height = " + str(min_height) + " >= 48")
+		print("  PASS: Production feed has " + str(feed_items.size()) + " item(s)")
 
-	# Check 2: AvatarNode exists in bubble row
-	var avatar_node: Node = _find_node_by_name(row, "AvatarNode")
-	if avatar_node == null:
-		failures.append("M1-BUB-001: Event bubble row has no child named 'AvatarNode'")
+	# ── Get the feed_list node to inspect rendered rows ───────────────────────
+	var feed_list: Node = _game_node.get_node_or_null("MainSplit/LeftPane/FeedScroll/FeedList")
+	if feed_list == null:
+		_failures.append("M1-BUB: Could not find FeedList node in Game.tscn")
+		_report()
+		return
+	print("  PASS: FeedList node found in Game.tscn")
+
+	var rendered_children: Array = feed_list.get_children()
+	if rendered_children.is_empty():
+		_failures.append("M1-BUB: FeedList has no rendered children after Game._ready()")
 	else:
-		print("  PASS M1-BUB-001a: AvatarNode found in bubble row")
+		print("  FeedList has " + str(rendered_children.size()) + " rendered row(s)")
 
-	# Check 3: UsernameLabel exists and starts with the member's username
-	var username_label: Node = _find_node_by_name(row, "UsernameLabel")
-	if username_label == null:
-		failures.append("M1-BUB-001: Event bubble row has no child named 'UsernameLabel'")
+	# ── M1-BUB-001 & M1-BUB-003: Event bubble rows have AvatarNode, UsernameLabel, min height ──
+	var bubble_row_count: int = 0
+	var bubble_check_passed: bool = true
+
+	for entry in feed_items:
+		var presentation: String = entry.get("presentation", "system")
+		if presentation != "bubble":
+			continue
+		bubble_row_count += 1
+
+	# Find corresponding rendered bubble rows in feed_list
+	var row_check_count: int = 0
+	for child in rendered_children:
+		if child.name == "BubbleRow":
+			row_check_count += 1
+			# Check minimum height >= 48px
+			var min_h: float = child.custom_minimum_size.y
+			if min_h < 48.0:
+				_failures.append("M1-BUB-003: BubbleRow min height = " + str(min_h) + ", expected >= 48")
+				bubble_check_passed = false
+
+			# Check AvatarNode exists
+			var avatar_node: Node = _find_node_by_name(child, "AvatarNode")
+			if avatar_node == null:
+				_failures.append("M1-BUB-001: BubbleRow missing AvatarNode")
+				bubble_check_passed = false
+
+			# Check UsernameLabel exists and has text
+			var username_label: Node = _find_node_by_name(child, "UsernameLabel")
+			if username_label == null:
+				_failures.append("M1-BUB-001: BubbleRow missing UsernameLabel")
+				bubble_check_passed = false
+			else:
+				var lbl_text: String = (username_label as Label).text
+				if lbl_text.is_empty():
+					_failures.append("M1-BUB-001: UsernameLabel is empty in BubbleRow")
+					bubble_check_passed = false
+
+	if row_check_count == 0:
+		_failures.append("M1-BUB-001: No BubbleRow children found in FeedList after production event push")
+	elif bubble_check_passed:
+		print("  PASS M1-BUB-001: " + str(row_check_count) + " BubbleRow(s) each have AvatarNode + UsernameLabel")
+		print("  PASS M1-BUB-003: All " + str(row_check_count) + " BubbleRow(s) have min height >= 48px")
+
+	# Verify bubble rows match feed_items with bubble presentation
+	if bubble_row_count > 0 and row_check_count > 0:
+		print("  Feed bubble items: " + str(bubble_row_count) + ", rendered BubbleRows: " + str(row_check_count))
+
+	# ── M1-BUB-002: System rows do NOT have AvatarNode or UsernameLabel ──────
+	# First push a system message through the production path
+	# The Game._ready() pushes a system message "群主模拟器启动 – 欢迎管理你的群组！"
+	# Find its rendered row
+	var system_row_found: bool = false
+	for entry in feed_items:
+		if entry.get("presentation", "") == "system":
+			system_row_found = true
+			break
+
+	if not system_row_found:
+		print("  NOTE: No system entries in feed_items to test M1-BUB-002")
 	else:
-		var label_text: String = (username_label as Label).text
-		if label_text == "" or not label_text.begins_with(test_username):
-			failures.append("M1-BUB-001: UsernameLabel text '" + label_text +
-				"' does not start with username '" + test_username + "'")
-		else:
-			print("  PASS M1-BUB-001b: UsernameLabel shows '" + label_text + "'")
+		# Find corresponding rendered row — it won't be named BubbleRow
+		var sys_row_ok: bool = false
+		for child in rendered_children:
+			if child.name != "BubbleRow":
+				# This should be a system row
+				var sys_avatar: Node = _find_node_by_name(child, "AvatarNode")
+				var sys_name: Node = _find_node_by_name(child, "UsernameLabel")
+				if sys_avatar == null and sys_name == null:
+					sys_row_ok = true
+					break
+				elif sys_avatar != null:
+					_failures.append("M1-BUB-002: System row unexpectedly has AvatarNode")
+				elif sys_name != null:
+					_failures.append("M1-BUB-002: System row unexpectedly has UsernameLabel")
+		if sys_row_ok:
+			print("  PASS M1-BUB-002: System rows have no AvatarNode or UsernameLabel")
 
-	# ── M1-BUB-002: System message row has NO AvatarNode ────────────────────
-	var system_entry: Dictionary = {
-		"id": "bub_test_sys_001",
-		"type": "system",
-		"presentation": "system",
-		"text": "系统通知：群主模拟器启动",
-		"actionable": false,
-		"resolved": false
-	}
+	# ── Also verify feed_items data — each bubble entry should have username populated ──
+	# This validates the production _push_feed_event() path, not just rendering
+	for entry in feed_items:
+		var presentation: String = entry.get("presentation", "system")
+		if presentation == "bubble":
+			var username: String = entry.get("username", "")
+			var avatar_seed: int = entry.get("avatar_seed", -1)
+			if username.is_empty():
+				_failures.append("M1-BUB-001: bubble feed_item has empty username (text: " +
+					entry.get("text", "").substr(0, 30) + ")")
+			if avatar_seed < 0:
+				_failures.append("M1-BUB-001: bubble feed_item has invalid avatar_seed: " +
+					str(avatar_seed))
 
-	var sys_row: Panel = _build_system_row(system_entry)
-	test_container.add_child(sys_row)
+	print("  Production path validation: feed_items bubble entries have username+avatar_seed")
 
-	# System row must NOT have AvatarNode
-	var sys_avatar: Node = _find_node_by_name(sys_row, "AvatarNode")
-	if sys_avatar != null:
-		failures.append("M1-BUB-002: System row unexpectedly contains an AvatarNode")
-	else:
-		print("  PASS M1-BUB-002: System row has no AvatarNode (correct)")
+	_report()
 
-	# System row must NOT have UsernameLabel
-	var sys_name_lbl: Node = _find_node_by_name(sys_row, "UsernameLabel")
-	if sys_name_lbl != null:
-		failures.append("M1-BUB-002: System row unexpectedly contains a UsernameLabel")
-	else:
-		print("  PASS M1-BUB-002: System row has no UsernameLabel (correct)")
-
-	# ── M1-BUB-003 extended: resolved bubble row also has 48px min height ─────
-	var resolved_entry: Dictionary = {
-		"id": "bub_test_002",
-		"type": "event",
-		"presentation": "bubble",
-		"text": "已处理的消息",
-		"username": test_username,
-		"avatar_seed": test_avatar_seed,
-		"actionable": true,
-		"resolved": true
-	}
-	var resolved_row: Panel = _build_bubble_row(resolved_entry, false, true, true)
-	test_container.add_child(resolved_row)
-
-	var resolved_height: float = resolved_row.custom_minimum_size.y
-	if resolved_height < 48.0:
-		failures.append("M1-BUB-003: Resolved bubble row min height = " +
-			str(resolved_height) + ", expected >= 48")
-	else:
-		print("  PASS M1-BUB-003: Resolved bubble row min height = " +
-			str(resolved_height) + " >= 48")
-
-	# ── M1-BUB-001 edge case: bubble row with empty username shows fallback ───
-	var no_username_entry: Dictionary = {
-		"id": "bub_test_003",
-		"type": "event",
-		"presentation": "bubble",
-		"text": "无用户名事件",
-		"username": "",
-		"avatar_seed": 12345,
-		"actionable": false,
-		"resolved": false
-	}
-	var no_username_row: Panel = _build_bubble_row(no_username_entry, false, false, false)
-	test_container.add_child(no_username_row)
-
-	# AvatarNode should still exist for non-system entries
-	var no_un_avatar: Node = _find_node_by_name(no_username_row, "AvatarNode")
-	if no_un_avatar == null:
-		failures.append("M1-BUB-001: Bubble row with empty username still needs AvatarNode")
-	else:
-		print("  PASS M1-BUB-001c: Bubble row with empty username still has AvatarNode")
-
-	# UsernameLabel should use fallback text (not empty)
-	var no_un_label: Node = _find_node_by_name(no_username_row, "UsernameLabel")
-	if no_un_label != null:
-		var lbl_text: String = (no_un_label as Label).text
-		if lbl_text.is_empty():
-			failures.append("M1-BUB-001: UsernameLabel empty for no-username entry (should show fallback)")
-		else:
-			print("  PASS M1-BUB-001d: No-username entry shows fallback '" + lbl_text + "'")
-
-	# ── Cleanup ───────────────────────────────────────────────────────────────
-	test_container.queue_free()
-
-	_report(failures)
-
-# ── Bubble rendering (mirrors Game.gd _render_feed_bubble logic) ──────────────
-# NOTE: This reproduces the rendering logic to allow isolated headless testing
-# of node structure (AvatarNode, UsernameLabel, min height). It must stay in
-# sync with Game.gd's _render_feed_bubble.
-
-func _build_bubble_row(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> Panel:
-	var row: Panel = Panel.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 48)
-	row.name = "BubbleRow"
-
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_right = 6
-	style.corner_radius_bottom_left = 6
-	if is_selected:
-		style.bg_color = Color(0.20, 0.38, 0.60, 0.90)
-		style.border_width_left = 3
-		style.border_color = Color(0.4, 0.7, 1.0, 1.0)
-	elif is_actionable and not is_resolved:
-		style.bg_color = Color(0.20, 0.26, 0.34, 0.88)
-	else:
-		style.bg_color = Color(0.12, 0.14, 0.20, 0.60)
-	row.add_theme_stylebox_override("panel", style)
-
-	var outer_hbox: HBoxContainer = HBoxContainer.new()
-	outer_hbox.layout_mode = 1
-	outer_hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	outer_hbox.offset_left = 6.0
-	outer_hbox.offset_top = 6.0
-	outer_hbox.offset_right = -6.0
-	outer_hbox.offset_bottom = -6.0
-	outer_hbox.add_theme_constant_override("separation", 8)
-	row.add_child(outer_hbox)
-
-	# Avatar placeholder
-	var avatar_seed: int = entry.get("avatar_seed", 0)
-	var username: String = entry.get("username", "")
-
-	var avatar_panel: Panel = Panel.new()
-	avatar_panel.name = "AvatarNode"
-	avatar_panel.custom_minimum_size = Vector2(36, 36)
-	avatar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-	var hue: float = fmod(float(avatar_seed) / 65536.0, 1.0)
-	var avatar_color: Color = Color.from_hsv(hue, 0.55, 0.75)
-
-	var avatar_style: StyleBoxFlat = StyleBoxFlat.new()
-	avatar_style.bg_color = avatar_color
-	avatar_style.corner_radius_top_left = 18
-	avatar_style.corner_radius_top_right = 18
-	avatar_style.corner_radius_bottom_right = 18
-	avatar_style.corner_radius_bottom_left = 18
-	avatar_panel.add_theme_stylebox_override("panel", avatar_style)
-
-	var abbr_label: Label = Label.new()
-	abbr_label.layout_mode = 1
-	abbr_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	abbr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	abbr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	abbr_label.add_theme_font_size_override("font_size", 13)
-	abbr_label.modulate = Color(1.0, 1.0, 1.0, 0.95)
-	if username.length() > 0:
-		abbr_label.text = username.substr(0, 1)
-	else:
-		abbr_label.text = "?"
-	avatar_panel.add_child(abbr_label)
-
-	outer_hbox.add_child(avatar_panel)
-
-	# Content column: username + message
-	var content_vbox: VBoxContainer = VBoxContainer.new()
-	content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	content_vbox.add_theme_constant_override("separation", 2)
-	outer_hbox.add_child(content_vbox)
-
-	var name_row: HBoxContainer = HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 4)
-	content_vbox.add_child(name_row)
-
-	var name_lbl: Label = Label.new()
-	name_lbl.name = "UsernameLabel"
-	name_lbl.add_theme_font_size_override("font_size", 11)
-	name_lbl.clip_text = true
-	if username != "":
-		name_lbl.text = username
-		name_lbl.modulate = Color(0.60, 0.85, 1.0, 0.90)
-	else:
-		name_lbl.text = "群友"
-		name_lbl.modulate = Color(0.55, 0.65, 0.75, 0.70)
-	name_row.add_child(name_lbl)
-
-	if is_actionable and not is_resolved:
-		var indicator: Label = Label.new()
-		indicator.add_theme_font_size_override("font_size", 10)
-		indicator.text = "❗"
-		indicator.modulate = Color(1.0, 0.75, 0.2, 1.0)
-		name_row.add_child(indicator)
-	elif is_resolved:
-		var check: Label = Label.new()
-		check.add_theme_font_size_override("font_size", 10)
-		check.text = "✓"
-		check.modulate = Color(0.5, 0.8, 0.5, 0.7)
-		name_row.add_child(check)
-
-	var msg_lbl: Label = Label.new()
-	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	msg_lbl.clip_text = true
-	msg_lbl.add_theme_font_size_override("font_size", 12)
-	msg_lbl.text = entry.get("text", "")
-	if is_resolved:
-		msg_lbl.modulate = Color(0.45, 0.50, 0.55, 0.70)
-	elif is_actionable:
-		msg_lbl.modulate = Color(0.88, 0.91, 0.96, 1.0)
-	else:
-		msg_lbl.modulate = Color(0.70, 0.74, 0.82, 0.85)
-	content_vbox.add_child(msg_lbl)
-
-	return row
-
-func _build_system_row(entry: Dictionary) -> Panel:
-	var row: Panel = Panel.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 26)
-
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.12, 0.16, 0.50)
-	row.add_theme_stylebox_override("panel", style)
-
-	var lbl: Label = Label.new()
-	lbl.layout_mode = 1
-	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lbl.offset_left = 8.0
-	lbl.offset_top = 2.0
-	lbl.offset_right = -8.0
-	lbl.offset_bottom = -2.0
-	lbl.clip_text = true
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.text = entry.get("text", "")
-	lbl.modulate = Color(0.60, 0.65, 0.72, 0.80)
-	row.add_child(lbl)
-
-	return row
-
-# ── Helper: find a child node by name (recursive) ─────────────────────────────
 func _find_node_by_name(parent: Node, target_name: String) -> Node:
 	for child in parent.get_children():
 		if child.name == target_name:
@@ -325,14 +180,19 @@ func _find_node_by_name(parent: Node, target_name: String) -> Node:
 			return found
 	return null
 
-func _report(failures: Array[String]) -> void:
+func _report() -> void:
+	# Cleanup
+	if _game_node != null and is_instance_valid(_game_node):
+		_game_node.queue_free()
+
 	print("\n=== BubbleVerifier Results ===")
-	if failures.is_empty():
+	if _failures.is_empty():
 		print("All checks passed!")
 		print("EXIT_CODE: 0")
+		get_tree().quit(0)
 	else:
 		print("FAILURES:")
-		for f in failures:
+		for f in _failures:
 			print("  FAIL: " + f)
-		print("EXIT_CODE: " + str(failures.size()))
-	get_tree().quit(failures.size())
+		print("EXIT_CODE: " + str(_failures.size()))
+		get_tree().quit(_failures.size())

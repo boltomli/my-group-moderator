@@ -6,11 +6,14 @@ extends Node
 ##   M1-PST-001: Dialogue speed setting survives save → load round trip
 ##   M1-PST-002: shell_state includes keys for dialogue_speed and dialogue_progress
 ##   M1-CMP-001: Pre-M1 save files load successfully via SaveManager.load_game() and return true
-##   M1-CMP-002: After loading a pre-M1 save, dialogue_speed defaults to a valid value (not null)
+##   M1-CMP-002: After loading a pre-M1 save, dialogue_speed defaults to a valid value (not null).
+##               Verified through the REAL production path: SaveManager.load_game() →
+##               Game.tscn instantiation → Game.load_shell_save_data().
 
 const TEST_SLOT: int = 98  # Use dedicated slot to avoid disturbing real saves
 
 var _all_failures: Array[String] = []
+var _game_node = null
 
 func _ready() -> void:
 	call_deferred("_run_verification")
@@ -21,11 +24,16 @@ func _run_verification() -> void:
 	# Run all test suites
 	_suite_pst001_speed_round_trip()
 	_suite_pst002_shell_state_keys()
-	_suite_cmp001_legacy_load_succeeds()
-	_suite_cmp002_legacy_load_default_speed()
+	await _suite_cmp001_legacy_load_succeeds()
+	await _suite_cmp002_legacy_load_default_speed_via_game_scene()
 
 	# Cleanup test slot
 	_cleanup_test_slot()
+
+	# Cleanup game node if still alive
+	if _game_node != null and is_instance_valid(_game_node):
+		_game_node.queue_free()
+		_game_node = null
 
 	# Report results
 	print("\n=== M1PersistenceVerifier Results ===")
@@ -71,6 +79,11 @@ func _cleanup_test_slot() -> void:
 	if SaveManager.has_save(TEST_SLOT):
 		SaveManager.delete_save(TEST_SLOT)
 		print("  Cleaned up test slot %d" % TEST_SLOT)
+
+func _cleanup_game_node() -> void:
+	if _game_node != null and is_instance_valid(_game_node):
+		_game_node.queue_free()
+		_game_node = null
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -121,7 +134,7 @@ func _suite_pst001_speed_round_trip() -> void:
 		if speed == "fast":
 			GameState.set_dialogue_speed("instant")  # Use a distinctly different value
 
-		# Load the save
+		# Load the save via the real SaveManager.load_game()
 		var loaded: bool = SaveManager.load_game(TEST_SLOT)
 		if not loaded:
 			failures.append("M1-PST-001: load_game failed for speed='%s'" % speed)
@@ -266,7 +279,6 @@ func _suite_cmp001_legacy_load_succeeds() -> void:
 		"feed_id_counter": 0
 		# No "dialogue_speed" key – pre-M1 legacy
 		# No "dialogue_progress" key – pre-M1 legacy
-		# No "admin_log_entries" – older legacy
 	}
 
 	var legacy_save_data: Dictionary = {
@@ -292,7 +304,7 @@ func _suite_cmp001_legacy_load_succeeds() -> void:
 		return
 	print("  PASS: Legacy (pre-M1) save file written")
 
-	# Load the legacy save – must return true (no crash)
+	# Load the legacy save via the REAL SaveManager.load_game() — must return true (no crash)
 	var loaded: bool = SaveManager.load_game(TEST_SLOT)
 	if not loaded:
 		failures.append("M1-CMP-001: SaveManager.load_game() returned false for pre-M1 save")
@@ -308,13 +320,15 @@ func _suite_cmp001_legacy_load_succeeds() -> void:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Suite: M1-CMP-002 – After loading a pre-M1 save, dialogue_speed defaults to valid value
+#         Verified through the REAL production path:
+#         SaveManager.load_game() → Game.tscn instantiation → load_shell_save_data()
 # ─────────────────────────────────────────────────────────────────────────────
 
-func _suite_cmp002_legacy_load_default_speed() -> void:
-	print("\n-- Suite M1-CMP-002: Legacy load defaults to valid dialogue_speed --")
+func _suite_cmp002_legacy_load_default_speed_via_game_scene() -> void:
+	print("\n-- Suite M1-CMP-002: Legacy load defaults to valid dialogue_speed via Game scene --")
 	var failures: Array[String] = []
 
-	# Build a "pre-M1" save with no dialogue_speed field in game_state
+	# Build a "pre-M1" save with no dialogue_speed field in game_state or shell_state
 	var legacy_game_state_no_speed: Dictionary = {
 		"member_count": 50,
 		"morale": 60,
@@ -329,7 +343,6 @@ func _suite_cmp002_legacy_load_default_speed() -> void:
 		"day_decay_applied": false
 	}
 
-	# Also test with a shell_state missing dialogue_speed
 	var legacy_shell_no_speed: Dictionary = {
 		"feed_items": [],
 		"selected_feed_id": "",
@@ -338,7 +351,7 @@ func _suite_cmp002_legacy_load_default_speed() -> void:
 		"dm_active_member_id": -1,
 		"dm_threads": {},
 		"feed_id_counter": 0
-		# Missing "dialogue_speed" – pre-M1 shell
+		# Missing "dialogue_speed" — pre-M1 shell
 	}
 
 	var legacy_save: Dictionary = {
@@ -366,51 +379,63 @@ func _suite_cmp002_legacy_load_default_speed() -> void:
 	# Corrupt the in-memory dialogue_speed to something invalid to prove the load clears it
 	GameState.dialogue_speed = ""  # Corrupt directly (bypassing set_dialogue_speed guard)
 
-	# Load the legacy save
+	# Step 1: Load via real SaveManager.load_game() — this sets _pending_shell_state
 	var loaded: bool = SaveManager.load_game(TEST_SLOT)
 	if not loaded:
 		failures.append("M1-CMP-002: load_game failed for legacy save")
 		_all_failures.append_array(failures)
 		print("  Suite M1-CMP-002: FAIL")
 		return
-	print("  PASS: Legacy save loaded successfully")
+	print("  PASS: Legacy save loaded via SaveManager.load_game()")
 
-	# After loading, GameState.dialogue_speed must be a valid, non-null value
-	# The load_save_data() in GameState uses .get("dialogue_speed", "fast") so
-	# the default must be "fast" when the key is absent.
-	var speed_after_load: String = GameState.dialogue_speed
+	# Step 2: Instantiate the REAL Game.tscn scene.
+	# Game._ready() calls SaveManager.get_shell_state() → load_shell_save_data()
+	# which applies dialogue_speed from shell_state (defaulting to "fast" if absent).
+	var game_scene: PackedScene = load("res://scenes/Game.tscn")
+	if game_scene == null:
+		failures.append("M1-CMP-002: Could not load Game.tscn for production path test")
+		_all_failures.append_array(failures)
+		print("  Suite M1-CMP-002: FAIL")
+		return
+
+	_game_node = game_scene.instantiate()
+	if _game_node == null:
+		failures.append("M1-CMP-002: Could not instantiate Game.tscn")
+		_all_failures.append_array(failures)
+		print("  Suite M1-CMP-002: FAIL")
+		return
+
+	# Add to scene tree so _ready() fires and load_shell_save_data() is called
+	add_child(_game_node)
+	# Wait for _ready() to complete
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	print("  PASS: Game.tscn instantiated and load_shell_save_data() called via production path")
+
+	# Step 3: After Game._ready() → load_shell_save_data(), dialogue_speed must be valid
+	var speed_after_production_load: String = GameState.dialogue_speed
 
 	# Must not be null or empty
-	if speed_after_load == null or speed_after_load == "":
-		failures.append("M1-CMP-002: dialogue_speed is null/empty after loading pre-M1 save (got: '%s')" % str(speed_after_load))
+	if speed_after_production_load == null or speed_after_production_load == "":
+		failures.append("M1-CMP-002: dialogue_speed is null/empty after production Game scene load (got: '%s')" % str(speed_after_production_load))
 	else:
-		print("  PASS M1-CMP-002a: dialogue_speed is not null/empty: '%s'" % speed_after_load)
+		print("  PASS M1-CMP-002a: dialogue_speed is not null/empty after production load: '%s'" % speed_after_production_load)
 
 	# Must be one of the valid values
-	if speed_after_load not in GameState.DIALOGUE_SPEED_VALUES:
-		failures.append("M1-CMP-002: dialogue_speed='%s' is not a valid value (expected one of: %s)" % [speed_after_load, str(GameState.DIALOGUE_SPEED_VALUES)])
+	if speed_after_production_load not in GameState.DIALOGUE_SPEED_VALUES:
+		failures.append("M1-CMP-002: dialogue_speed='%s' is not a valid value after production load" % speed_after_production_load)
 	else:
-		print("  PASS M1-CMP-002b: dialogue_speed='%s' is a valid value" % speed_after_load)
+		print("  PASS M1-CMP-002b: dialogue_speed='%s' is a valid value" % speed_after_production_load)
 
 	# Specifically, the default for missing key should be "fast"
-	if speed_after_load != "fast":
-		failures.append("M1-CMP-002: Expected dialogue_speed default 'fast' for pre-M1 save, got '%s'" % speed_after_load)
+	if speed_after_production_load != "fast":
+		failures.append("M1-CMP-002: Expected dialogue_speed default 'fast' for pre-M1 save via Game scene, got '%s'" % speed_after_production_load)
 	else:
-		print("  PASS M1-CMP-002c: dialogue_speed correctly defaults to 'fast' for pre-M1 save")
+		print("  PASS M1-CMP-002c: dialogue_speed correctly defaults to 'fast' after Game scene loads pre-M1 save")
 
-	# Verify shell_state pending_shell_state has dialogue_speed missing or defaults to "fast"
-	var pending_ss: Dictionary = SaveManager._pending_shell_state
-	var shell_speed = pending_ss.get("dialogue_speed", null)
-	# Shell_state for pre-M1 save won't have this key – that's OK, it should be null/absent
-	# The load_shell_save_data in Game.gd handles this with .get("dialogue_speed", "fast")
-	print("  INFO: shell_state.dialogue_speed after legacy load: %s (absent is expected for pre-M1 save)" % str(shell_speed))
-	if shell_speed != null and shell_speed not in GameState.DIALOGUE_SPEED_VALUES:
-		failures.append("M1-CMP-002: shell_state.dialogue_speed='%s' is not a valid value if present" % str(shell_speed))
-	else:
-		print("  PASS M1-CMP-002d: shell_state dialogue_speed is absent or valid for pre-M1 save")
-
-	# Clear pending shell state
-	SaveManager._pending_shell_state.clear()
+	# Cleanup game node
+	_cleanup_game_node()
 
 	_all_failures.append_array(failures)
 	print("  Suite M1-CMP-002: %s" % ("PASS" if failures.is_empty() else "FAIL (see above)"))
