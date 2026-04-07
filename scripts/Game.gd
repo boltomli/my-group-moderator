@@ -221,6 +221,9 @@ func _connect_signals() -> void:
 	ModerationManager.admin_appointed.connect(_on_admin_appointed)
 	ModerationManager.admin_revoked.connect(_on_admin_revoked)
 	ModerationManager.admin_action_taken.connect(_on_admin_action_taken)
+	# Override signals (M3-override)
+	ModerationManager.admin_action_taken_with_meta.connect(_on_admin_action_taken_with_meta)
+	ModerationManager.admin_action_overridden.connect(_on_admin_action_overridden)
 	# Pin message signals (M3-pin-messages)
 	ModerationManager.message_pinned.connect(_on_message_pinned)
 	ModerationManager.message_unpinned.connect(_on_message_unpinned)
@@ -2076,13 +2079,9 @@ func _refresh_dm_pane() -> void:
 			admin_log.add_child(placeholder)
 		else:
 			# Render buffered admin log entries (most recent ADMIN_LOG_MAX_ENTRIES).
+			# Admin-origin entries get a "撤销" button for player override (M3-override).
 			for entry in _admin_log_entries:
-				var lbl: Label = Label.new()
-				lbl.text = entry.get("text", "")
-				lbl.add_theme_font_size_override("font_size", 11)
-				lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
-				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				admin_log.add_child(lbl)
+				_render_admin_log_entry(entry)
 		return
 
 	# Show thread messages for the active counterpart
@@ -2226,12 +2225,108 @@ func _push_admin_log(text: String) -> void:
 	# If DM is open, skip rendering here – _refresh_dm_pane handles the DM view.
 	# The queued entries will be shown after the DM is closed.
 	if dm_active_member_id == -1 and admin_log != null:
+		_render_admin_log_entry(entry)
+
+## Render a single admin log entry in the admin_log VBoxContainer.
+## For admin-origin entries (with admin_origin=true), adds a "撤销" button.
+func _render_admin_log_entry(entry: Dictionary) -> void:
+	if admin_log == null:
+		return
+	if entry.get("admin_origin", false):
+		# Admin-origin: show text + 撤销 button in a row.
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 4)
+
 		var lbl: Label = Label.new()
-		lbl.text = text
+		lbl.text = entry.get("text", "")
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		var btn: Button = Button.new()
+		btn.text = "撤销"
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(40, 0)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		# Capture the entry metadata for the button press callback.
+		var captured_entry: Dictionary = entry.duplicate()
+		btn.pressed.connect(func(): _on_override_btn_pressed(captured_entry))
+		row.add_child(btn)
+
+		admin_log.add_child(row)
+	else:
+		var lbl: Label = Label.new()
+		lbl.text = entry.get("text", "")
 		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		admin_log.add_child(lbl)
+
+## Handler for "撤销" button click on an admin-origin log entry.
+func _on_override_btn_pressed(entry: Dictionary) -> void:
+	var action_type: String = entry.get("ovr_action_type", "")
+	var target_member_id: int = entry.get("ovr_target_member_id", -1)
+	var admin_name: String = entry.get("ovr_admin_name", "")
+	var log_entry_id: String = entry.get("ovr_entry_id", "")
+	if action_type.is_empty():
+		return
+	var ok: bool = ModerationManager.override_admin_action(action_type, target_member_id, admin_name, log_entry_id)
+	if ok:
+		_show_notification("已撤销管理员操作")
+		_refresh_roster()
+		_refresh_join_requests()
+		_refresh_pinned_panel()
+	else:
+		_show_notification("无法撤销：操作已不适用")
+
+## Signal handler: admin NPC action with full metadata (M3-override).
+## Tags the most recently added admin log entry with admin-origin metadata
+## so that _refresh_dm_pane can render the "撤销" button for it.
+func _on_admin_action_taken_with_meta(admin_member: Dictionary, action_text: String, action_type: String, target_member_id: int, entry_id: String) -> void:
+	var admin_name: String = admin_member.get("username", "管理员")
+	# Find the entry that was just added by _push_admin_log (via moderation_action_logged).
+	# It will be the last entry in _admin_log_entries that matches the text.
+	for i in range(_admin_log_entries.size() - 1, -1, -1):
+		var e: Dictionary = _admin_log_entries[i]
+		if e.get("text", "") == action_text and not e.get("admin_origin", false):
+			# Tag this entry as admin-origin with override metadata.
+			_admin_log_entries[i]["admin_origin"] = true
+			_admin_log_entries[i]["ovr_action_type"] = action_type
+			_admin_log_entries[i]["ovr_target_member_id"] = target_member_id
+			_admin_log_entries[i]["ovr_admin_name"] = admin_name
+			_admin_log_entries[i]["ovr_entry_id"] = entry_id
+			break
+	# Rebuild the admin log display to show the "撤销" button on this entry.
+	if dm_active_member_id == -1:
+		_rebuild_admin_log_display()
+
+## Signal handler: player override applied (M3-override).
+## The override text is already logged via moderation_action_logged.
+func _on_admin_action_overridden(override_text: String) -> void:
+	# Refresh roster and pinned panel since override may have changed them.
+	_refresh_roster()
+	_refresh_pinned_panel()
+
+## Rebuild the entire admin log display from _admin_log_entries.
+## Called when an entry needs updating (e.g., admin-origin tag added).
+func _rebuild_admin_log_display() -> void:
+	if admin_log == null or dm_active_member_id != -1:
+		return
+	for child in admin_log.get_children():
+		child.queue_free()
+	if _admin_log_entries.is_empty():
+		var placeholder: Label = Label.new()
+		placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
+		placeholder.add_theme_font_size_override("font_size", 11)
+		placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
+		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(placeholder)
+		return
+	for entry in _admin_log_entries:
+		_render_admin_log_entry(entry)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Notifications / overlays
@@ -2391,10 +2486,18 @@ func load_shell_save_data(data: Dictionary) -> void:
 	_admin_log_entries.clear()
 	var raw_admin_log: Array = data.get("admin_log_entries", [])
 	for raw_entry in raw_admin_log:
-		_admin_log_entries.append({
+		var restored_entry: Dictionary = {
 			"text": raw_entry.get("text", ""),
 			"day": raw_entry.get("day", 0)
-		})
+		}
+		# Restore admin-origin metadata if present (M3-override).
+		if raw_entry.get("admin_origin", false):
+			restored_entry["admin_origin"] = true
+			restored_entry["ovr_action_type"] = raw_entry.get("ovr_action_type", "")
+			restored_entry["ovr_target_member_id"] = int(raw_entry.get("ovr_target_member_id", -1))
+			restored_entry["ovr_admin_name"] = raw_entry.get("ovr_admin_name", "")
+			restored_entry["ovr_entry_id"] = raw_entry.get("ovr_entry_id", "")
+		_admin_log_entries.append(restored_entry)
 
 	# ── Restore dialogue speed (M1-PST-001, M1-CMP-002) ──────────────────────
 	# Legacy saves without "dialogue_speed" default to "fast".

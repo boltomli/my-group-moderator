@@ -39,6 +39,13 @@ signal admin_revoked(member: Dictionary)
 signal admin_action_taken(admin_member: Dictionary, action_text: String)
 signal message_pinned(pin_entry: Dictionary)
 signal message_unpinned(pin_id: String)
+## Emitted when an admin NPC action is taken, with full metadata for override support.
+## action_type: "short_ban" | "approve_request" | "reject_request" | "pin_message"
+## target_member_id: the member affected (-1 if not applicable)
+## entry_id: unique string ID for this log entry (used to identify the entry to override)
+signal admin_action_taken_with_meta(admin_member: Dictionary, action_text: String, action_type: String, target_member_id: int, entry_id: String)
+## Emitted when the player (owner) overrides an admin NPC action.
+signal admin_action_overridden(override_text: String)
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
 # Each entry: { member_id, member_data, expire_day }
@@ -108,6 +115,14 @@ const ADMIN_FORBIDDEN_ACTIONS: Array = ["kick_permanent", "modify_rules", "demot
 #               pinned_by: String, pinned_day: int }
 var pinned_messages: Array[Dictionary] = []
 var _pin_id_counter: int = 0
+
+# ── Override support (M3-override) ────────────────────────────────────────────
+# Unique ID counter for admin log entries, used to identify which entry to override.
+var _admin_log_entry_id_counter: int = 0
+# override_log: list of player override records for dual audit trail.
+# Each entry: { entry_id: String, admin_name: String, action_type: String,
+#               target_member_id: int, override_day: int, override_text: String }
+var override_log: Array[Dictionary] = []
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -694,14 +709,15 @@ func _process_admin_autonomous_actions() -> void:
 
 		# Execute and log with admin-origin marker.
 		var action_text: String = ""
+		var affected_member_id: int = -1
 		match action:
 			"short_ban":
 				# Pick a random non-admin active member to ban for 1 day.
 				var target: Dictionary = _pick_non_admin_member(admin_id)
 				if not target.is_empty():
-					var target_id: int = target.get("id", -1)
+					affected_member_id = target.get("id", -1)
 					var target_name: String = target.get("username", "成员")
-					apply_temp_ban(target_id, 1)
+					apply_temp_ban(affected_member_id, 1)
 					action_text = "🛡 [管理员:" + admin_name + "] 封禁了" + target_name + "（1天）"
 			"approve_request":
 				# Approve the first pending join request if any exist.
@@ -709,6 +725,7 @@ func _process_admin_autonomous_actions() -> void:
 					var req: Dictionary = join_requests[0]
 					var req_id: String = req.get("request_id", "")
 					var applicant: Dictionary = req.get("applicant", {})
+					affected_member_id = applicant.get("id", -1)
 					approve_join_request(req_id)
 					action_text = "🛡 [管理员:" + admin_name + "] 批准了" + applicant.get("username", "申请人") + "的加入申请"
 			"reject_request":
@@ -716,6 +733,7 @@ func _process_admin_autonomous_actions() -> void:
 				if not join_requests.is_empty():
 					var req: Dictionary = join_requests[0]
 					var applicant: Dictionary = req.get("applicant", {})
+					affected_member_id = applicant.get("id", -1)
 					join_requests.remove_at(0)
 					action_text = "🛡 [管理员:" + admin_name + "] 拒绝了" + applicant.get("username", "申请人") + "的加入申请"
 			"pin_message":
@@ -726,8 +744,12 @@ func _process_admin_autonomous_actions() -> void:
 				action_text = "🛡 [管理员:" + admin_name + "] 置顶了一条消息"
 
 		if action_text != "":
+			# Generate a unique entry ID for override support.
+			_admin_log_entry_id_counter += 1
+			var entry_id: String = "adm_entry_" + str(_admin_log_entry_id_counter)
 			moderation_action_logged.emit(action_text)
 			admin_action_taken.emit(admin_member, action_text)
+			admin_action_taken_with_meta.emit(admin_member, action_text, action, affected_member_id, entry_id)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pinned messages (M3-pin-messages)
@@ -842,6 +864,119 @@ func _pick_non_admin_member(exclude_admin_id: int) -> Dictionary:
 	return candidates[randi() % candidates.size()]
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Player override of admin decisions (M3-override)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Override an NPC admin's decision and execute the reverse operation.
+##
+## action_type: the original admin action to reverse
+##   "short_ban"       → unban the target member (lift ban immediately)
+##   "approve_request" → kick/remove the approved member
+##   "reject_request"  → re-admit by creating a new join request (auto-approved if registration open,
+##                       otherwise just readmits the member directly)
+##   "pin_message"     → unpin the most recent pin from this admin entry (if tracked)
+##
+## target_member_id: the member_id that was affected by the original action
+## admin_name: display name of the NPC admin who took the action
+## entry_id: the unique log entry ID, used to record which override corresponds to which action
+##
+## Returns true if the override was successfully applied; false if not applicable.
+func override_admin_action(action_type: String, target_member_id: int, admin_name: String, entry_id: String) -> bool:
+	var override_text: String = ""
+
+	match action_type:
+		"short_ban":
+			# Reverse a ban: lift the ban immediately and re-admit the member.
+			var found_ban: Dictionary = {}
+			for ban in active_bans:
+				if ban.get("member_id", -1) == target_member_id:
+					found_ban = ban
+					break
+			if found_ban.is_empty():
+				return false  # Member is not currently banned (may have already expired)
+
+			# Remove from active bans
+			active_bans.erase(found_ban)
+
+			# Restore member to active roster
+			var restored: Dictionary = found_ban.get("member_data", {})
+			if not restored.is_empty():
+				MemberGenerator.members.append(restored)
+				if restored.get("id", -1) not in MemberGenerator._member_id_pool:
+					MemberGenerator._member_id_pool.append(restored["id"])
+				MemberGenerator.next_member_id = max(
+					MemberGenerator.next_member_id,
+					restored.get("id", 0) + 1
+				)
+				GameState.member_count = MemberGenerator.get_member_count()
+				GameState.stats_changed.emit()
+				var member_name: String = restored.get("username", "成员")
+				override_text = "👑 [群主] 撤销了 " + admin_name + " 对 " + member_name + " 的封禁决定"
+			else:
+				return false
+
+		"approve_request":
+			# Reverse an approval: the admin let someone in; owner kicks them back out.
+			var member: Dictionary = MemberGenerator.get_member(target_member_id)
+			if member.is_empty():
+				return false
+			var member_name: String = member.get("username", "成员")
+			MemberGenerator.remove_member(target_member_id)
+			_remove_observer_record(target_member_id)
+			GameState.member_count = MemberGenerator.get_member_count()
+			GameState.stats_changed.emit()
+			kick_log.append({
+				"member_id": target_member_id,
+				"username": member_name,
+				"day": GameState.current_day
+			})
+			override_text = "👑 [群主] 撤销了 " + admin_name + " 批准 " + member_name + " 加入的决定"
+
+		"reject_request":
+			# Reverse a rejection: the admin refused someone; owner admits them directly.
+			# Since the rejected applicant's data isn't stored, generate a new member.
+			var new_member: Dictionary = MemberGenerator.add_member()
+			GameState.member_count = MemberGenerator.get_member_count()
+			GameState.stats_changed.emit()
+			override_text = "👑 [群主] 撤销了 " + admin_name + " 的拒绝决定，已直接入群（新成员: " + new_member.get("username", "新人") + "）"
+
+		"pin_message":
+			# Reverse a pin: unpin the most recently added pin (admin-origin).
+			# Find the last pin that was pinned by the admin.
+			var found_pin_id: String = ""
+			for i in range(pinned_messages.size() - 1, -1, -1):
+				var p: Dictionary = pinned_messages[i]
+				if p.get("pinned_by", "") == admin_name:
+					found_pin_id = p.get("pin_id", "")
+					break
+			if found_pin_id.is_empty():
+				return false
+			unpin_message(found_pin_id)
+			override_text = "👑 [群主] 撤销了 " + admin_name + " 的置顶决定"
+
+		_:
+			return false
+
+	if override_text.is_empty():
+		return false
+
+	# Record the override in the override_log for dual audit trail.
+	override_log.append({
+		"entry_id": entry_id,
+		"admin_name": admin_name,
+		"action_type": action_type,
+		"target_member_id": target_member_id,
+		"override_day": GameState.current_day,
+		"override_text": override_text
+	})
+
+	# Emit both signals to produce the dual audit trail in admin log.
+	# (The original action entry is already in the log; this adds the override entry.)
+	admin_action_overridden.emit(override_text)
+	moderation_action_logged.emit(override_text)
+	return true
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day-advance hooks (called by Game.gd after GameState.day_advanced)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -891,7 +1026,9 @@ func get_save_data() -> Dictionary:
 		"global_mute_expire_day": global_mute_expire_day,
 		"admin_members": admins_list,
 		"pinned_messages": pins_list,
-		"pin_id_counter": _pin_id_counter
+		"pin_id_counter": _pin_id_counter,
+		"override_log": override_log.duplicate(true),
+		"admin_log_entry_id_counter": _admin_log_entry_id_counter
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -966,6 +1103,19 @@ func load_save_data(data: Dictionary) -> void:
 		})
 	_pin_id_counter = data.get("pin_id_counter", 0)
 
+	# Restore override log (safe default: empty for legacy saves).
+	override_log.clear()
+	for o in data.get("override_log", []):
+		override_log.append({
+			"entry_id": o.get("entry_id", ""),
+			"admin_name": o.get("admin_name", ""),
+			"action_type": o.get("action_type", ""),
+			"target_member_id": int(o.get("target_member_id", -1)),
+			"override_day": int(o.get("override_day", 0)),
+			"override_text": o.get("override_text", "")
+		})
+	_admin_log_entry_id_counter = data.get("admin_log_entry_id_counter", 0)
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -988,3 +1138,6 @@ func reset() -> void:
 	# Reset pinned messages
 	pinned_messages.clear()
 	_pin_id_counter = 0
+	# Reset override state
+	override_log.clear()
+	_admin_log_entry_id_counter = 0
