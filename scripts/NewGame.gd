@@ -84,6 +84,9 @@ func _start_new_game(slot: int) -> void:
 	SaveManager.current_slot = slot
 	GameState.initialize_new_game()
 	MemberGenerator.initialize_group(50)
+	# Reset moderation state so bans, join requests, and registration windows
+	# from a prior session never leak into this fresh game.
+	ModerationManager.reset()
 	get_tree().change_scene_to_file("res://scenes/Game.tscn")
 
 func _on_back_pressed() -> void:

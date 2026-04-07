@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://dm_admin_history_verifier_001"]
+
+[ext_resource type="Script" path="res://scripts/DMAdminHistoryVerifier.gd" id="1_script"]
+
+[node name="DMAdminHistoryVerifier" type="Node"]
+script = ExtResource("1_script")

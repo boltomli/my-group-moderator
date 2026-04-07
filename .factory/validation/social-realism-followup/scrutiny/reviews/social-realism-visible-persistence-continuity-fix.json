@@ -1,0 +1,28 @@
+{
+  "featureId": "social-realism-visible-persistence-continuity-fix",
+  "reviewedAt": "2026-04-07T00:00:00Z",
+  "commitId": "321fb75",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The added verifier improves coverage over the older JSON-only verifier, but it still does not execute the real Game scene or call Game.load_shell_save_data() on the actual Game node. Instead it duplicates the method in a local proxy class, so the feature does not fully prove visible continuity through actual Game reload as required.",
+    "issues": [
+      {
+        "file": "scripts/VisibleContinuityVerifier.gd",
+        "line": 59,
+        "severity": "blocking",
+        "description": "The verifier restores shell state through a locally duplicated GameShellProxy.load_shell_save_data() implementation instead of instantiating the actual Game scene/script and calling Game.load_shell_save_data(). Because the feature requirement was to prove continuity through actual Game reload, this proxy-based test can pass even if Game.gd later diverges, so it does not satisfy the requested guarantee."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The godot-gameplay-worker skill recommends verifier scenes for autoload-dependent checks, but it does not explicitly warn that duplicating production logic in a proxy is insufficient when a feature specifically requires exercising the real runtime path. That gap likely contributed to the worker replacing the real Game reload path with a copied method.",
+      "evidence": ".factory/skills/godot-gameplay-worker/SKILL.md step 3 recommends headless verifier scenes; scripts/VisibleContinuityVerifier.gd:82 describes its proxy method as a 'faithful copy' of Game.gd rather than invoking the real Game node."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the handoff, transcript skeleton, skill guidance, and commit 321fb75. The feature adds a substantial new verifier, but it still falls short of the assignment because it verifies a copied load_shell_save_data implementation instead of the actual Game reload path, so the review fails on that blocking gap."
+}

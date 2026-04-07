@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://compact_feed_speaker_verifier_001"]
+
+[ext_resource type="Script" path="res://scripts/CompactFeedSpeakerVerifier.gd" id="1_compact_feed_speaker"]
+
+[node name="CompactFeedSpeakerVerifier" type="Node"]
+script = ExtResource("1_compact_feed_speaker")

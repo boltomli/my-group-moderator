@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://pacing_verifier_001"]
+
+[ext_resource type="Script" path="res://scripts/PacingVerifier.gd" id="1_pacing"]
+
+[node name="PacingVerifier" type="Node"]
+script = ExtResource("1_pacing")

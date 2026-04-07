@@ -1,143 +1,1507 @@
 extends Control
 
+# ── Top bar refs ──────────────────────────────────────────────────────────────
 @onready var day_label: Label = $TopBar/DayLabel
 @onready var level_label: Label = $TopBar/LevelLabel
-@onready var member_count_value: Label = $LeftPanel/StatsContainer/MemberCount/Value
-@onready var morale_value: Label = $LeftPanel/StatsContainer/Morale/Value
-@onready var reputation_value: Label = $LeftPanel/StatsContainer/Reputation/Value
-@onready var activity_value: Label = $LeftPanel/StatsContainer/Activity/Value
-@onready var inbox_list: VBoxContainer = $LeftPanel/InboxContainer/InboxList
-@onready var content_title: Label = $MainContent/ContentTitle
-@onready var content_text: RichTextLabel = $MainContent/ContentText
-@onready var choices_container: VBoxContainer = $MainContent/ChoicesContainer
+@onready var member_stat: Label = $TopBar/StatsBar/MemberStat
+@onready var morale_stat: Label = $TopBar/StatsBar/MoraleStat
+@onready var reputation_stat: Label = $TopBar/StatsBar/ReputationStat
+@onready var activity_stat: Label = $TopBar/StatsBar/ActivityStat
+
+# ── Pacing controls ───────────────────────────────────────────────────────────
+@onready var btn_pause: Button = $TopBar/PacingBar/BtnPause
+@onready var btn_normal: Button = $TopBar/PacingBar/BtnNormal
+@onready var btn_fast: Button = $TopBar/PacingBar/BtnFast
+
+# ── Left pane – pinned / rules ────────────────────────────────────────────────
+@onready var pinned_content: Label = $MainSplit/LeftPane/PinnedPanel/PinnedContent
+@onready var rules_list: VBoxContainer = $MainSplit/LeftPane/RulesPanel/RulesScroll/RulesList
+@onready var rules_input: LineEdit = $MainSplit/LeftPane/RulesPanel/RulesAddRow/RulesInput
+
+# ── Left pane – feed ──────────────────────────────────────────────────────────
+@onready var feed_list: VBoxContainer = $MainSplit/LeftPane/FeedScroll/FeedList
+@onready var feed_scroll: ScrollContainer = $MainSplit/LeftPane/FeedScroll
+
+# ── Left pane – selection/action panel ───────────────────────────────────────
+@onready var selection_panel: Panel = $MainSplit/LeftPane/SelectionPanel
+@onready var selection_title: Label = $MainSplit/LeftPane/SelectionPanel/SelectionTitle
+@onready var selection_text: RichTextLabel = $MainSplit/LeftPane/SelectionPanel/SelectionText
+@onready var selection_choices: HBoxContainer = $MainSplit/LeftPane/SelectionPanel/SelectionChoices
+
+# ── Right panes ───────────────────────────────────────────────────────────────
+@onready var roster_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/RosterScroll/RosterList
+@onready var roster_count: Label = $MainSplit/RightColumn/ParticipantPane/RosterCount
+@onready var roster_selected_label: Label = $MainSplit/RightColumn/ParticipantPane/RosterSelectedLabel
+@onready var moderation_buttons: HBoxContainer = $MainSplit/RightColumn/ParticipantPane/ModerationButtons
+@onready var btn_ban: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnBan
+@onready var btn_kick: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnKick
+@onready var btn_invite: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnInvite
+@onready var btn_open_reg: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg
+@onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
+@onready var btn_open_dm: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM
+@onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
+@onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
+@onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
+@onready var dm_counterpart_label: Label = $MainSplit/RightColumn/AdminPane/AdminContent/DMCounterpartLabel
+@onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
+@onready var btn_encourage: Button = $MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnEncourage
+@onready var btn_dm_close: Button = $MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnDMClose
+
+# ── Overlays ──────────────────────────────────────────────────────────────────
 @onready var game_over_panel: Panel = $GameOverPanel
 @onready var notification_panel: Panel = $NotificationPanel
 @onready var notification_label: Label = $NotificationPanel/NotificationLabel
 
-var current_event: Dictionary = {}
+# ── Feed state ────────────────────────────────────────────────────────────────
+# feed_items: Array[Dictionary] – chronological chat entries shown in the feed.
+# Each entry: { id, type, text, actionable, resolved, event_data? }
+var feed_items: Array[Dictionary] = []
+
+# selected_feed_id: the stable ID of the currently-selected actionable item.
+var selected_feed_id: String = ""
+
+# resolved_ids: Set (implemented as Dictionary) of feed IDs already resolved,
+# so stale choice buttons cannot re-apply their action.
+var resolved_ids: Dictionary = {}
+
+# ── Roster selection state ────────────────────────────────────────────────────
+# selected_roster_member_id: the stable member domain ID of the currently
+# selected participant, or -1 if nothing is selected.
+# Uses member ID (not row index) so selection survives roster refreshes.
+var selected_roster_member_id: int = -1
+
+# ── DM state ──────────────────────────────────────────────────────────────────
+# dm_counterpart: display name of the active DM counterpart (legacy field kept
+# for save-load compatibility – prefer dm_active_member_id for runtime logic).
+var dm_counterpart: String = ""
+
+# dm_active_member_id: stable member domain ID of the currently open DM thread.
+# -1 means no DM thread is open.
+var dm_active_member_id: int = -1
+
+# dm_threads: per-counterpart message history.
+# Key: member_id (int → stored as String key for Dictionary compatibility)
+# Value: Array of { text, sender, day }
+var dm_threads: Dictionary = {}
+
+# ── Admin log buffer ──────────────────────────────────────────────────────────
+# _admin_log_entries: chronological shared admin/moderation log that accumulates
+# ALL admin-log events, even while a DM thread is open.
+# When no DM is active, these entries are rendered in admin_log.
+# When a DM is active, entries queue here and become visible after DM closes.
+# Structure: Array of { text: String, day: int }
+var _admin_log_entries: Array[Dictionary] = []
+
+# Maximum number of admin log entries to keep (oldest get trimmed).
+const ADMIN_LOG_MAX_ENTRIES: int = 100
+
+# ── Feed item ID counter ──────────────────────────────────────────────────────
+var _feed_id_counter: int = 0
+
+# ── Overlay context preservation ─────────────────────────────────────────────
+# These capture shell state before an overlay opens so we can verify no reset.
+var _pre_overlay_unresolved_count: int = 0
+var _pre_overlay_selected_id: String = ""
+var _pre_overlay_pacing: String = ""
+
+# ── Overlay-save normalization flag ──────────────────────────────────────────
+# If true, the save was made while an overlay was open; on load, we should
+# restore the pre-overlay pacing (not keep the paused overlay pacing).
+# Persisted in shell_state so the load path knows to apply the correction.
+var _saved_during_overlay: bool = false
+
+# ── Rule edit state ───────────────────────────────────────────────────────────
+# When editing an existing rule, this holds the rule_id being edited so that
+# the add-rule handler can call edit_rule() instead of add_rule().
+# Empty string means "no active edit – next submit is a new add".
+var _editing_rule_id: String = ""
 
 func _ready() -> void:
 	_connect_signals()
-	_update_ui()
-	_check_pending_events()
+	_sync_pacing_buttons()
+	_update_stats_bar()
+	_refresh_roster()
+	_refresh_join_requests()
+	_update_registration_status()
+	_refresh_rules_panel()
+	# Initialize DM pane to closed state
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+	# Restore persisted shell state if a save slot is active and has shell data.
+	var shell_data: Dictionary = SaveManager.get_shell_state()
+	if not shell_data.is_empty():
+		load_shell_save_data(shell_data)
+		# Overlay dismissal normalization: if saved while an overlay was open,
+		# the overlay is gone on reload but the underlying shell context is intact.
+		if feed_items.is_empty():
+			_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
+			_surface_new_day_events()
+	else:
+		_push_feed_system("群主模拟器启动 – 欢迎管理你的群组！")
+		# Surface initial day events so the first day is not blank.
+		_surface_new_day_events()
+
+func _process(delta: float) -> void:
+	# Route auto-progression through the single authoritative path in GameState.
+	if GameState.is_game_active:
+		GameState.tick_pacing(delta)
 
 func _connect_signals() -> void:
 	GameState.stats_changed.connect(_on_stats_changed)
 	GameState.day_advanced.connect(_on_day_advanced)
 	GameState.game_over.connect(_on_game_over)
 	GameState.golden_era_achieved.connect(_on_golden_era)
+	GameState.pacing_changed.connect(_on_pacing_changed)
 	EventManager.inbox_updated.connect(_on_inbox_updated)
+	EventManager.delayed_consequence_fired.connect(_on_delayed_consequence_fired)
 	NotificationManager.urgent_alert.connect(_on_urgent_alert)
+	MemberGenerator.member_joined.connect(_on_member_joined)
+	MemberGenerator.member_left.connect(_on_member_left)
+	# Moderation signals
+	ModerationManager.member_banned.connect(_on_member_banned)
+	ModerationManager.member_ban_expired.connect(_on_member_ban_expired)
+	ModerationManager.member_kicked.connect(_on_member_kicked)
+	ModerationManager.newcomer_invited.connect(_on_newcomer_invited)
+	ModerationManager.registration_opened.connect(_on_registration_opened)
+	ModerationManager.registration_closed.connect(_on_registration_closed)
+	ModerationManager.join_request_received.connect(_on_join_request_received)
+	ModerationManager.join_request_approved.connect(_on_join_request_approved)
+	ModerationManager.applicant_auto_admitted.connect(_on_applicant_auto_admitted)
+	ModerationManager.moderation_action_logged.connect(_push_admin_log)
+	ModerationManager.rules_changed.connect(_refresh_rules_panel)
+	ModerationManager.observer_admitted.connect(_on_observer_admitted)
+	ModerationManager.observer_promoted.connect(_on_observer_promoted)
+	ModerationManager.publicity_surge.connect(_on_publicity_surge)
 
-func _update_ui() -> void:
+# ─────────────────────────────────────────────────────────────────────────────
+# Stats bar
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _update_stats_bar() -> void:
 	day_label.text = "第 " + str(GameState.current_day) + " 天"
 	level_label.text = "群等级: Lv." + str(GameState.group_level)
-	member_count_value.text = str(GameState.member_count)
-	morale_value.text = str(GameState.morale)
-	reputation_value.text = str(GameState.reputation)
-	activity_value.text = str(GameState.activity)
+	member_stat.text = "成员: " + str(GameState.member_count)
+	morale_stat.text = "士气: " + str(GameState.morale)
+	reputation_stat.text = "声望: " + str(GameState.reputation)
+	activity_stat.text = "活跃: " + str(GameState.activity)
 
 func _on_stats_changed() -> void:
-	_update_ui()
+	_update_stats_bar()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pacing controls
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _sync_pacing_buttons() -> void:
+	var mode: String = GameState.pacing_mode
+	btn_pause.button_pressed = (mode == "pause")
+	btn_normal.button_pressed = (mode == "normal")
+	btn_fast.button_pressed = (mode == "fast")
+
+func _on_pacing_pause_pressed() -> void:
+	GameState.set_pacing_mode("pause")
+
+func _on_pacing_normal_pressed() -> void:
+	GameState.set_pacing_mode("normal")
+
+func _on_pacing_fast_pressed() -> void:
+	GameState.set_pacing_mode("fast")
+
+func _on_pacing_changed(_mode: String) -> void:
+	_sync_pacing_buttons()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Day advancement
+# ─────────────────────────────────────────────────────────────────────────────
 
 func _on_day_advanced(new_day: int) -> void:
-	_update_ui()
+	# Process timed moderation state for the new day (bans, registration expiry).
+	ModerationManager.on_day_advanced()
+	_update_stats_bar()
+	_refresh_roster()
+	_refresh_join_requests()
+	_update_registration_status()
 	_save_game()
-	
 	if new_day % 7 == 0:
 		_show_weekly_summary()
-	
-	_check_pending_events()
+	# Surface a fresh batch of actionable items for the new day.
+	_surface_new_day_events()
 
 func _show_weekly_summary() -> void:
+	# Capture shell context before the overlay opens.
+	_pre_overlay_unresolved_count = _count_unresolved()
+	_pre_overlay_selected_id = selected_feed_id
+	_pre_overlay_pacing = GameState.pacing_mode
+	# Mark that an overlay is active so save/load normalization can correct pacing.
+	_saved_during_overlay = true
+	# Pause automatic progression while the weekly summary is open, matching
+	# the same semantics as urgent-alert overlays.
+	GameState.set_pacing_mode("pause")
 	var summary_scene: PackedScene = load("res://scenes/WeeklySummary.tscn")
 	var summary: Control = summary_scene.instantiate()
 	add_child(summary)
+	# When the summary is dismissed, restore pacing to what it was.
+	if summary.has_signal("dismissed"):
+		summary.dismissed.connect(_on_overlay_dismissed)
 
-func _check_pending_events() -> void:
-	for child in inbox_list.get_children():
-		child.queue_free()
-	
-	var events: Array[Dictionary] = EventManager.get_pending_events()
-	
-	if events.is_empty():
-		_add_new_event_button()
+func _on_overlay_dismissed() -> void:
+	# Overlay closed – clear the "saved during overlay" flag.
+	_saved_during_overlay = false
+	# Restore pacing mode that was active before the overlay.
+	if _pre_overlay_pacing != "":
+		GameState.set_pacing_mode(_pre_overlay_pacing)
+	_pre_overlay_pacing = ""
+	_sync_pacing_buttons()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Feed management
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _count_unresolved() -> int:
+	var count: int = 0
+	for entry in feed_items:
+		if entry.get("actionable", false) and not entry.get("resolved", false):
+			count += 1
+	return count
+
+func _next_feed_id() -> String:
+	_feed_id_counter += 1
+	return "feed_" + str(_feed_id_counter)
+
+func _push_feed_system(text: String) -> void:
+	var entry: Dictionary = {
+		"id": _next_feed_id(),
+		"type": "system",
+		"presentation": "system",
+		"text": text,
+		"actionable": false,
+		"resolved": false
+	}
+	feed_items.append(entry)
+	_render_feed()
+
+# ── Compact chat/repost text generators ──────────────────────────────────────
+# These produce short, realistic-looking feed lines instead of narration blocks.
+
+# Resolve the canonical speaker name for an event from member domain data.
+# Prefers member1_id (primary actor), falls back to member2_id, then returns "".
+# Never extracts names from narration text tokens.
+func _resolve_event_speaker(event_data: Dictionary) -> String:
+	# Primary actor: member1_id set by EventManager._prepare_event()
+	if event_data.has("member1_id"):
+		var m1_id_val = event_data["member1_id"]
+		if m1_id_val != null:
+			var m1_id: int = int(m1_id_val)
+			if m1_id > 0:
+				var m1: Dictionary = MemberGenerator.get_member(m1_id)
+				if not m1.is_empty():
+					return m1.get("username", "")
+	# Secondary actor: member2_id (used for drama events with two participants)
+	if event_data.has("member2_id"):
+		var m2_id_val = event_data["member2_id"]
+		if m2_id_val != null:
+			var m2_id: int = int(m2_id_val)
+			if m2_id > 0:
+				var m2: Dictionary = MemberGenerator.get_member(m2_id)
+				if not m2.is_empty():
+					return m2.get("username", "")
+	return ""
+
+# Generate a compact single-line chat-style text for an event.
+# Format: "MemberName: short message" – stays under ~50 chars visible.
+# Speaker name comes from canonical member identity (member1_id/member2_id),
+# never from heuristic text token scanning.
+func _compact_chat_text(event_data: Dictionary) -> String:
+	var category: String = event_data.get("category", "")
+	var title: String = event_data.get("title", "事件")
+	var member_name: String = _resolve_event_speaker(event_data)
+
+	# Map category → brief realistic in-world chat snippet
+	match category:
+		"moderation":
+			if member_name != "":
+				return member_name + "：" + _short_moderation_snippet(title)
+			return "⚠ " + title
+		"drama":
+			if member_name != "":
+				return member_name + " 和其他成员起了争执"
+			return "💢 " + title
+		"growth":
+			if member_name != "":
+				return member_name + "：" + _short_growth_snippet(title)
+			return "📈 " + title
+		_:
+			if member_name != "":
+				return member_name + "：" + title
+			return title
+
+func _short_moderation_snippet(title: String) -> String:
+	# Return a very short in-world message relevant to the event title
+	var snippets: Dictionary = {
+		"可疑链接": "点这个链接，大家快看！",
+		"刷屏轰炸": "哈哈哈哈哈哈哈哈哈哈哈哈哈",
+		"成员投诉": "管理能不能管一管啊",
+		"违规行为": "这也太过分了吧",
+		"广告营销": "❗限时优惠快来看！",
+	}
+	for key in snippets:
+		if title.contains(key):
+			return snippets[key]
+	return "（违规内容，需处理）"
+
+func _short_growth_snippet(title: String) -> String:
+	var snippets: Dictionary = {
+		"新人入群": "大家好！刚加入，请多关照～",
+		"活动策划": "我来组织活动，有兴趣吗？",
+		"爆款分享": "分享个超好笑的视频！",
+		"管理员申请": "我想申请成为管理员",
+		"晋升申请": "希望能为群组做更多贡献",
+	}
+	for key in snippets:
+		if title.contains(key):
+			return snippets[key]
+	return "有消息分享～"
+
+# Generate a compact two-line repost-style card text.
+# Format: "↩ [转发] Title" on first line, brief excerpt on second.
+func _compact_repost_text(event_data: Dictionary) -> String:
+	var title: String = event_data.get("title", "事件")
+	var full_text: String = event_data.get("text", "")
+	# Truncate full text to ~35 chars for the excerpt line
+	var excerpt: String = full_text
+	if excerpt.length() > 35:
+		excerpt = excerpt.substr(0, 33) + "…"
+	return "↩ " + title + "\n" + excerpt
+
+func _push_feed_event(event_data: Dictionary) -> String:
+	var entry_id: String = _next_feed_id()
+	var category: String = event_data.get("category", "")
+
+	# Choose compact presentation: drama/moderation→chat style, growth→repost style.
+	# Use alternating logic: even-indexed items get chat, odd-indexed repost,
+	# with category biasing the decision for a natural mixed feel.
+	var presentation: String
+	var compact_text: String
+	var use_repost: bool
+
+	match category:
+		"growth":
+			# Growth events tend to be share/repost-style content
+			use_repost = true
+		"drama":
+			# Drama events are chat-style (member-to-member)
+			use_repost = false
+		"moderation":
+			# Moderation events mix both; alternate by feed item count
+			use_repost = (feed_items.size() % 2 == 0)
+		_:
+			use_repost = false
+
+	if use_repost:
+		presentation = "repost"
+		compact_text = _compact_repost_text(event_data)
 	else:
-		for event in events:
-			_add_event_button(event)
-		
-		if events.is_empty():
-			_add_new_event_button()
+		presentation = "chat"
+		compact_text = _compact_chat_text(event_data)
 
-func _add_new_event_button() -> void:
-	var btn: Button = Button.new()
-	btn.text = "+ 等待新事件..."
-	btn.pressed.connect(_on_wait_for_event)
-	inbox_list.add_child(btn)
+	var entry: Dictionary = {
+		"id": entry_id,
+		"type": "event",
+		"presentation": presentation,
+		"text": compact_text,
+		"actionable": true,
+		"resolved": false,
+		"event_data": event_data,
+		"event_id": event_data.get("id", ""),
+		# Store the per-instance identity so deduplication and resolution can use
+		# stable instance IDs rather than shared template IDs.
+		"event_instance_id": event_data.get("instance_id", "")
+	}
+	feed_items.append(entry)
+	_render_feed()
+	return entry_id
 
-func _add_event_button(event: Dictionary) -> void:
-	var btn: Button = Button.new()
-	btn.text = "【" + event.get("category", "普通") + "】" + event.get("title", "事件")
-	btn.pressed.connect(func(): _select_event(event))
-	inbox_list.add_child(btn)
+func _push_feed_idle() -> void:
+	_push_feed_system("💤 暂无新事件 – 等待中...")
 
-func _select_event(event: Dictionary) -> void:
-	current_event = event
-	content_title.text = event.get("title", "事件")
-	content_text.text = event.get("text", "")
-	
-	for child in choices_container.get_children():
+func _push_feed_result(text: String) -> void:
+	_push_feed_system("✅ " + text)
+
+# Surface a batch of new events for the start of a logical day.
+# Uses EventManager.surface_day_events for 2-4 baseline cadence.
+# No-item interval: if no events are generated, still shows idle safely.
+func _surface_new_day_events() -> void:
+	var members: Array = MemberGenerator.get_members_data()
+	var count: int = EventManager.surface_day_events(members)
+	if count == 0:
+		# Safe no-item interval: still advance normally, show idle state.
+		if not _has_unresolved_events():
+			_push_feed_idle()
+	# Feed will be refreshed via inbox_updated → _on_inbox_updated.
+
+func _has_unresolved_events() -> bool:
+	for entry in feed_items:
+		if entry.get("actionable", false) and not entry.get("resolved", false):
+			return true
+	return false
+
+func _render_feed() -> void:
+	for child in feed_list.get_children():
 		child.queue_free()
-	
-	var choices: Array = event.get("choices", [])
+
+	for entry in feed_items:
+		var presentation: String = entry.get("presentation", "system")
+		var is_selected: bool = entry["id"] == selected_feed_id
+		var is_actionable: bool = entry.get("actionable", false)
+		var is_resolved: bool = entry.get("resolved", false)
+
+		if presentation == "repost":
+			_render_feed_repost(entry, is_selected, is_actionable, is_resolved)
+		elif presentation == "chat":
+			_render_feed_chat(entry, is_selected, is_actionable, is_resolved)
+		else:
+			_render_feed_system_row(entry, is_selected, is_actionable, is_resolved)
+
+	# Scroll to bottom
+	await get_tree().process_frame
+	feed_scroll.scroll_vertical = feed_scroll.get_v_scroll_bar().max_value
+
+# Render a compact single-line chat-style feed row (~30px tall).
+func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 30)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	if is_selected:
+		style.bg_color = Color(0.20, 0.38, 0.60, 0.90)
+		style.border_width_left = 3
+		style.border_color = Color(0.4, 0.7, 1.0, 1.0)
+	elif is_actionable and not is_resolved:
+		style.bg_color = Color(0.20, 0.26, 0.34, 0.85)
+	else:
+		style.bg_color = Color(0.12, 0.14, 0.20, 0.60)
+	row.add_theme_stylebox_override("panel", style)
+
+	# Compact HBox: indicator dot + text, all on one line
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.layout_mode = 1
+	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 6.0
+	hbox.offset_top = 2.0
+	hbox.offset_right = -6.0
+	hbox.offset_bottom = -2.0
+	hbox.add_theme_constant_override("separation", 4)
+	row.add_child(hbox)
+
+	# Small colored dot/indicator
+	var dot: Label = Label.new()
+	dot.add_theme_font_size_override("font_size", 10)
+	if is_actionable and not is_resolved:
+		dot.text = "❗"
+		dot.modulate = Color(1.0, 0.75, 0.2, 1.0)
+	elif is_resolved:
+		dot.text = "✓"
+		dot.modulate = Color(0.5, 0.8, 0.5, 0.7)
+	else:
+		dot.text = "·"
+		dot.modulate = Color(0.5, 0.6, 0.7, 0.8)
+	hbox.add_child(dot)
+
+	var lbl: Label = Label.new()
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.clip_text = true
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.text = entry.get("text", "")
+	if is_resolved:
+		lbl.modulate = Color(0.55, 0.60, 0.65, 0.75)
+	elif is_actionable:
+		lbl.modulate = Color(0.90, 0.92, 0.96, 1.0)
+	else:
+		lbl.modulate = Color(0.70, 0.74, 0.80, 0.85)
+	hbox.add_child(lbl)
+
+	# Click handler for actionable items
+	var eid: String = entry["id"]
+	if is_actionable and not is_resolved:
+		row.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_on_feed_item_selected(eid)
+		)
+
+# Render a compact two-line repost/forward-style feed row (~44px tall).
+func _render_feed_repost(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 44)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	# Repost cards have a slightly different left accent
+	if is_selected:
+		style.bg_color = Color(0.18, 0.32, 0.50, 0.90)
+		style.border_width_left = 3
+		style.border_color = Color(0.5, 0.85, 0.65, 1.0)
+	elif is_actionable and not is_resolved:
+		style.bg_color = Color(0.17, 0.22, 0.28, 0.88)
+		style.border_width_left = 2
+		style.border_color = Color(0.35, 0.60, 0.50, 0.7)
+	else:
+		style.bg_color = Color(0.11, 0.13, 0.18, 0.60)
+	row.add_theme_stylebox_override("panel", style)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.layout_mode = 1
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.offset_left = 8.0
+	vbox.offset_top = 4.0
+	vbox.offset_right = -8.0
+	vbox.offset_bottom = -4.0
+	vbox.add_theme_constant_override("separation", 2)
+	row.add_child(vbox)
+
+	# Line 1: header (title with ↩ prefix + actionable indicator)
+	var lines: Array = entry.get("text", "").split("\n")
+	var header_text: String = lines[0] if lines.size() > 0 else ""
+	var excerpt_text: String = lines[1] if lines.size() > 1 else ""
+
+	var header: Label = Label.new()
+	header.clip_text = true
+	header.add_theme_font_size_override("font_size", 12)
+	if is_actionable and not is_resolved:
+		header.text = "❗ " + header_text
+		header.modulate = Color(1.0, 0.88, 0.55, 1.0)
+	elif is_resolved:
+		header.text = "✓ " + header_text
+		header.modulate = Color(0.55, 0.60, 0.65, 0.75)
+	else:
+		header.text = header_text
+		header.modulate = Color(0.80, 0.86, 0.92, 1.0)
+	vbox.add_child(header)
+
+	# Line 2: excerpt (muted, smaller)
+	if excerpt_text != "":
+		var excerpt: Label = Label.new()
+		excerpt.clip_text = true
+		excerpt.add_theme_font_size_override("font_size", 11)
+		excerpt.text = excerpt_text
+		excerpt.modulate = Color(0.55, 0.62, 0.70, 0.80) if not is_resolved else Color(0.40, 0.45, 0.50, 0.60)
+		vbox.add_child(excerpt)
+
+	# Click handler for actionable items
+	var eid: String = entry["id"]
+	if is_actionable and not is_resolved:
+		row.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_on_feed_item_selected(eid)
+		)
+
+# Render a compact single-line system/notification row (~26px tall).
+func _render_feed_system_row(entry: Dictionary, _is_selected: bool, _is_actionable: bool, _is_resolved: bool) -> void:
+	var row: Panel = Panel.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 26)
+	feed_list.add_child(row)
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.12, 0.16, 0.50)
+	row.add_theme_stylebox_override("panel", style)
+
+	var lbl: Label = Label.new()
+	lbl.layout_mode = 1
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.offset_left = 8.0
+	lbl.offset_top = 2.0
+	lbl.offset_right = -8.0
+	lbl.offset_bottom = -2.0
+	lbl.clip_text = true
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.text = entry.get("text", "")
+	lbl.modulate = Color(0.60, 0.65, 0.72, 0.80)
+	row.add_child(lbl)
+
+func _on_feed_item_selected(entry_id: String) -> void:
+	if entry_id in resolved_ids:
+		return
+	if selected_feed_id == entry_id:
+		return  # already selected
+
+	selected_feed_id = entry_id
+	_render_feed()
+
+	# Find the event entry
+	for entry in feed_items:
+		if entry["id"] == entry_id:
+			_show_selection_context(entry)
+			return
+
+func _show_selection_context(entry: Dictionary) -> void:
+	selection_title.text = "💬 " + entry.get("event_data", {}).get("title", "事件")
+	selection_text.text = entry.get("event_data", {}).get("text", entry["text"])
+
+	# Clear old choice buttons
+	for child in selection_choices.get_children():
+		child.queue_free()
+
+	var event_data: Dictionary = entry.get("event_data", {})
+	var choices: Array = event_data.get("choices", [])
+	var captured_entry_id: String = entry["id"]
+	# Prefer per-instance identity for resolution so repeated instances of the
+	# same template are resolved independently.  Fall back to template id for
+	# legacy entries that predate per-instance IDs.
+	var captured_resolve_id: String = entry.get("event_instance_id", "")
+	if captured_resolve_id == "":
+		captured_resolve_id = entry.get("event_id", "")
+
 	for i in range(choices.size()):
 		var choice: Dictionary = choices[i]
 		var btn: Button = Button.new()
 		btn.text = choice.get("text", "选项 " + str(i + 1))
-		btn.pressed.connect(func(): _on_choice_selected(i))
-		choices_container.add_child(btn)
+		btn.add_theme_font_size_override("font_size", 12)
+		var captured_i: int = i
+		btn.pressed.connect(func():
+			_on_choice_selected(captured_entry_id, captured_resolve_id, captured_i)
+		)
+		selection_choices.add_child(btn)
 
-func _on_wait_for_event() -> void:
-	var members: Array = MemberGenerator.get_members_data()
-	current_event = EventManager.trigger_random_event(members)
-	
-	if not current_event.is_empty():
-		_select_event(current_event)
-		_check_pending_events()
-	else:
-		_show_notification("今天没有新的事件")
-		GameState.advance_day()
-
-func _on_choice_selected(choice_index: int) -> void:
-	if current_event.is_empty():
+func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) -> void:
+	# Stale-control guard: prevent double-resolution
+	if entry_id in resolved_ids:
 		return
-	
-	var result: Dictionary = EventManager.resolve_event(current_event.get("id", ""), choice_index)
-	
+
+	# Mark resolved before doing anything else
+	resolved_ids[entry_id] = true
+	selected_feed_id = ""
+
+	# Mark in feed_items
+	for entry in feed_items:
+		if entry["id"] == entry_id:
+			entry["resolved"] = true
+			break
+
+	# Resolve through EventManager
+	var result: Dictionary = EventManager.resolve_event(event_id, choice_index)
 	if result.has("outcomes"):
 		for outcome in result["outcomes"]:
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
-	
-	GameState.advance_day()
-	_check_pending_events()
-	_clear_event_display()
 
-func _clear_event_display() -> void:
-	current_event = {}
-	content_title.text = "等待处理..."
-	content_text.text = "从左侧选择一个事件开始处理。"
-	for child in choices_container.get_children():
+	# Check if this event resolution triggers a publicity/promotion surge.
+	# Publicity events (viral_post, influencer_shoutout, group_collab, etc.)
+	# resolved positively should drive visible application inflow instead of
+	# (or in addition to) direct member_count bumps.
+	_check_publicity_surge_from_resolution(entry_id, choice_index)
+
+	# Do NOT advance the day here – multiple items can be resolved within
+	# one logical day without triggering duplicate day decay.
+	# Day advancement is handled exclusively by the pacing timer in GameState.
+
+	# Reset selection panel to idle
+	_clear_selection_panel()
+
+	# Update feed to reflect resolved state
+	_render_feed()
+
+	# Push resolution note to admin log
+	_push_admin_log("Day " + str(GameState.current_day) + ": 处理完成事项")
+
+	# If all unresolved items are gone, show idle state (no new surfacing here;
+	# next day's auto-progression will surface a fresh batch).
+	if not _has_unresolved_events():
+		_push_feed_idle()
+
+func _clear_selection_panel() -> void:
+	selection_title.text = "💬 等待选择事项..."
+	selection_text.text = "从上方群聊列表点击可处理的事项。"
+	for child in selection_choices.get_children():
 		child.queue_free()
 
+## Check if the resolved event should trigger a publicity/promotion surge.
+## Surge fires ONLY for explicitly authored publicity/promotion event IDs.
+## Generic growth events (anniversary, lurker_awakening, knowledge_sharing,
+## old_member_return, nostalgia_post, member_achievement, etc.) must NOT fire
+## a surge regardless of which choice the player selects.
+func _check_publicity_surge_from_resolution(entry_id: String, _choice_index: int) -> void:
+	# Find the feed entry to inspect event data
+	var event_data: Dictionary = {}
+	for entry in feed_items:
+		if entry["id"] == entry_id:
+			event_data = entry.get("event_data", {})
+			break
+
+	if event_data.is_empty():
+		return
+
+	var event_id_template: String = event_data.get("id", "")
+
+	# Publicity/promotion event IDs that drive application surges.
+	# ONLY these specific events trigger a surge; no fallback to category+choice.
+	# Removed: undercover_reporter (moderation), competitor_group (drama) –
+	# these are not publicity/promotion behaviors.
+	const PUBLICITY_EVENT_IDS: Array = [
+		"viral_post",
+		"influencer_shoutout",
+		"group_collab",
+		"qa_session",
+		"expert_join",
+		"offline_meetup"
+	]
+
+	# Surge fires only when an explicitly listed publicity event was resolved.
+	# choice_index is not used as a gate to avoid spurious surges from
+	# unrelated growth events (anniversary, lurker_awakening, etc.).
+	if event_id_template in PUBLICITY_EVENT_IDS:
+		ModerationManager.trigger_publicity_surge()
+
+func _refresh_feed_from_pending() -> void:
+	var pending: Array[Dictionary] = EventManager.get_pending_events()
+
+	# Deduplicate by per-instance identity (instance_id) so that repeated
+	# occurrences of the same event template each get their own feed entry.
+	# Fall back to template id for legacy pending items that predate this fix.
+	var existing_instance_ids: Dictionary = {}
+	for entry in feed_items:
+		if entry.get("actionable", false) and not entry.get("resolved", false):
+			var iid: String = entry.get("event_instance_id", "")
+			if iid != "":
+				existing_instance_ids[iid] = true
+			else:
+				# Legacy entry without instance_id – key by template id to avoid
+				# double-adding it on the first refresh after upgrade.
+				var eid: String = entry.get("event_id", "")
+				if eid != "":
+					existing_instance_ids["__legacy__" + eid] = true
+
+	for pe in pending:
+		var iid: String = pe.get("instance_id", "")
+		if iid != "" and iid in existing_instance_ids:
+			continue
+		if iid == "":
+			# Legacy pending item without instance_id: fall back to template id.
+			var eid: String = pe.get("id", "")
+			if ("__legacy__" + eid) in existing_instance_ids:
+				continue
+		_push_feed_event(pe)
+
 func _on_inbox_updated() -> void:
-	_check_pending_events()
+	_refresh_feed_from_pending()
+
+# Handle a delayed consequence becoming visible in the feed.
+func _on_delayed_consequence_fired(outcome: Dictionary) -> void:
+	var stat: String = outcome.get("stat", "")
+	var amount: int = outcome.get("amount", 0)
+	var sign_str: String = "+" if amount >= 0 else ""
+	_push_feed_system("⏰ 延迟影响触发: " + stat + " " + sign_str + str(amount))
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Roster pane
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _refresh_roster() -> void:
+	for child in roster_list.get_children():
+		child.queue_free()
+
+	var members: Array[Dictionary] = MemberGenerator.get_members_data()
+	roster_count.text = str(members.size()) + "人"
+
+	# Validate that the selected member is still in the active roster.
+	# If not, clear or deterministically retarget selection.
+	if selected_roster_member_id != -1:
+		var still_active: bool = false
+		for m in members:
+			if m["id"] == selected_roster_member_id:
+				still_active = true
+				break
+		if not still_active:
+			_invalidate_roster_selection()
+
+	var display_count: int = min(members.size(), 30)
+	for i in range(display_count):
+		var member: Dictionary = members[i]
+		var member_id: int = member.get("id", -1)
+
+		var row: Panel = Panel.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		if member_id == selected_roster_member_id:
+			style.bg_color = Color(0.25, 0.42, 0.62, 0.90)
+		else:
+			style.bg_color = Color(0.18, 0.21, 0.30, 0.80)
+		style.corner_radius_top_left = 5
+		style.corner_radius_top_right = 5
+		style.corner_radius_bottom_right = 5
+		style.corner_radius_bottom_left = 5
+		row.add_theme_stylebox_override("panel", style)
+
+		var lbl: Label = Label.new()
+		lbl.layout_mode = 1
+		lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lbl.offset_left = 8.0
+		lbl.offset_top = 2.0
+		lbl.offset_right = -8.0
+		lbl.offset_bottom = -2.0
+		lbl.add_theme_font_size_override("font_size", 12)
+		var prefix: String = "● " if member_id == selected_roster_member_id else "  "
+		# Show observer badge for read-only newcomers (VAL-MOD-008)
+		var observer_suffix: String = ""
+		if ModerationManager.is_observer(member_id):
+			var days_left: int = ModerationManager.get_observer_remaining_days(member_id)
+			observer_suffix = " 👁[" + str(days_left) + "d]"
+		lbl.text = prefix + member.get("username", "群友") + observer_suffix
+		row.add_child(lbl)
+
+		row.custom_minimum_size = Vector2(0, 28)
+
+		# Wire click handler with stable member ID capture (not row index).
+		var captured_id: int = member_id
+		row.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_on_roster_row_selected(captured_id)
+		)
+
+		roster_list.add_child(row)
+
+	if members.size() > 30:
+		var more: Label = Label.new()
+		more.text = "… 共 " + str(members.size()) + " 人"
+		more.add_theme_font_size_override("font_size", 11)
+		more.modulate = Color(0.7, 0.7, 0.7, 1.0)
+		roster_list.add_child(more)
+
+	# Update selected target label.
+	_update_roster_selected_label()
+	# Update moderation button visibility.
+	_update_moderation_buttons()
+
+
+func _on_roster_row_selected(member_id: int) -> void:
+	# Single-target selection: clicking the same member deselects; clicking
+	# another replaces the previous selection.
+	if selected_roster_member_id == member_id:
+		selected_roster_member_id = -1
+	else:
+		selected_roster_member_id = member_id
+	_refresh_roster()
+
+
+func _update_roster_selected_label() -> void:
+	if roster_selected_label == null:
+		return
+	if selected_roster_member_id == -1:
+		roster_selected_label.text = "未选择成员"
+		roster_selected_label.modulate = Color(0.6, 0.6, 0.6, 1.0)
+	else:
+		var member: Dictionary = MemberGenerator.get_member(selected_roster_member_id)
+		if member.is_empty():
+			roster_selected_label.text = "未选择成员"
+			roster_selected_label.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		else:
+			roster_selected_label.text = "▶ " + member.get("username", "群友") + "（已选中）"
+			roster_selected_label.modulate = Color(0.6, 0.9, 1.0, 1.0)
+
+
+func _update_moderation_buttons() -> void:
+	if moderation_buttons == null:
+		return
+	# Ban and kick require an active selection.
+	var has_selection: bool = selected_roster_member_id != -1
+	if btn_ban != null:
+		btn_ban.disabled = not has_selection
+	if btn_kick != null:
+		btn_kick.disabled = not has_selection
+	# Open DM requires an active selection.
+	if btn_open_dm != null:
+		btn_open_dm.disabled = not has_selection
+	# Open registration is toggled; disable if already open.
+	if btn_open_reg != null:
+		btn_open_reg.disabled = ModerationManager.registration_open
+
+
+# Clear or deterministically retarget selection when the selected member leaves
+# the active roster.  Current policy: clear to -1 (no selection).
+# The next milestone worker can add retarget-to-next-member logic here.
+func _invalidate_roster_selection() -> void:
+	selected_roster_member_id = -1
+	_update_roster_selected_label()
+
+func _on_member_joined(member: Dictionary) -> void:
+	# Synchronize aggregate member count from the canonical MemberGenerator roster.
+	# This covers join paths not routed through ModerationManager (e.g. event
+	# outcomes, morale-triggered joins, or future growth paths).
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+	_refresh_roster()
+	_push_feed_system("🟢 " + member.get("username", "新成员") + " 加入了群组")
+
+func _on_member_left(member: Dictionary) -> void:
+	# If the departing member is currently selected, invalidate selection first
+	# before refreshing the roster so the UI never points to a stale target.
+	var leaving_id: int = member.get("id", -1)
+	if leaving_id != -1 and leaving_id == selected_roster_member_id:
+		_invalidate_roster_selection()
+	# If the departing member was the active DM counterpart, close the DM thread.
+	if leaving_id != -1:
+		_close_dm_if_counterpart_left(leaving_id)
+	# Clean up observer state if this observer left via morale departure or
+	# other path not routed through ModerationManager (which cleans up itself).
+	if leaving_id != -1 and ModerationManager.is_observer(leaving_id):
+		ModerationManager._remove_observer_record(leaving_id)
+	# Synchronize aggregate member count from the canonical MemberGenerator roster.
+	# This covers departure paths not routed through ModerationManager (e.g. event
+	# outcomes, morale-triggered departures, or future removal paths).
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+	_refresh_roster()
+	_push_feed_system("🔴 " + member.get("username", "成员") + " 离开了群组")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Moderation action handlers
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _on_btn_ban_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, 3)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+
+func _on_btn_kick_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.kick_member(selected_roster_member_id)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+
+func _on_btn_invite_pressed() -> void:
+	ModerationManager.invite_newcomer()
+
+func _on_btn_open_reg_pressed() -> void:
+	if not ModerationManager.registration_open:
+		ModerationManager.open_registration()
+		_update_registration_status()
+		_update_moderation_buttons()
+
+func _on_btn_add_join_req_pressed() -> void:
+	ModerationManager.add_join_request()
+	_refresh_join_requests()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Moderation signal handlers → feed/roster/stats/notification propagation
+# (exactly once per action – signals fire once from ModerationManager)
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _on_member_banned(member: Dictionary, duration_days: int) -> void:
+	var banned_id: int = member.get("id", -1)
+	# If the banned member was the active DM counterpart, close the DM thread.
+	if banned_id != -1:
+		_close_dm_if_counterpart_left(banned_id)
+	_push_feed_system(
+		"🔇 " + member.get("username", "成员") + " 临时封禁 " + str(duration_days) + " 天"
+	)
+	_show_notification(member.get("username", "成员") + " 已被临时封禁")
+	_refresh_roster()
+	_update_registration_status()
+
+func _on_member_ban_expired(member: Dictionary) -> void:
+	_push_feed_system("🔓 " + member.get("username", "成员") + " 封禁已解除，已恢复")
+	_show_notification(member.get("username", "成员") + " 封禁已解除")
+	_refresh_roster()
+
+func _on_member_kicked(member: Dictionary) -> void:
+	var kicked_id: int = member.get("id", -1)
+	# If the kicked member was the active DM counterpart, close the DM thread.
+	if kicked_id != -1:
+		_close_dm_if_counterpart_left(kicked_id)
+	_push_feed_system("🚫 " + member.get("username", "成员") + " 已被踢出群组")
+	_show_notification(member.get("username", "成员") + " 已被踢出")
+	_refresh_roster()
+
+func _on_newcomer_invited(member: Dictionary) -> void:
+	# member_joined signal from MemberGenerator already handles feed + roster.
+	# We add a distinct notification here.
+	_show_notification("已邀请新成员：" + member.get("username", "新人"))
+	_update_stats_bar()
+
+func _on_registration_opened(duration_days: int) -> void:
+	_push_feed_system("📢 开放注册！持续 " + str(duration_days) + " 天")
+	_show_notification("开放注册已启动")
+	_update_registration_status()
+	_update_moderation_buttons()
+
+func _on_registration_closed() -> void:
+	_push_feed_system("🔒 开放注册已结束")
+	_show_notification("开放注册已结束")
+	_update_registration_status()
+	_update_moderation_buttons()
+
+func _on_join_request_received(_applicant: Dictionary) -> void:
+	_refresh_join_requests()
+
+func _on_join_request_approved(applicant: Dictionary) -> void:
+	# member_joined signal from MemberGenerator already handles feed + roster.
+	_show_notification("已批准加入：" + applicant.get("username", "申请人"))
+	_refresh_join_requests()
+	_update_stats_bar()
+
+func _on_applicant_auto_admitted(applicant: Dictionary) -> void:
+	# Auto-admission during open registration: member_joined already handles
+	# feed + roster refresh via MemberGenerator signal.  Add a distinct
+	# notification so the player sees the open-registration path fired.
+	_show_notification("🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入")
+	_refresh_join_requests()
+	_update_stats_bar()
+
+func _on_observer_admitted(member: Dictionary) -> void:
+	# Observer-admitted during open registration: show observer status notification.
+	# The member_joined signal already added a feed entry; we add a status note.
+	_push_feed_system(
+		"👁 " + member.get("username", "新成员") + " 以观察者身份加入（" + str(ModerationManager.OBSERVER_DURATION_DAYS) + " 天后可发帖）"
+	)
+	_refresh_roster()
+
+func _on_observer_promoted(member: Dictionary) -> void:
+	# Observer period ended – member is now a full participant.
+	var username: String = member.get("username", "成员")
+	_push_feed_system("🎓 " + username + " 观察期结束，已升为正式成员，可以正常发帖！")
+	_show_notification(username + " 观察期结束，升为正式成员")
+	_refresh_roster()
+
+func _on_publicity_surge(new_request_count: int) -> void:
+	# Publicity/promotion drove a visible increase in join applications.
+	_push_feed_system("📣 宣传效果！新增 " + str(new_request_count) + " 条入群申请")
+	_show_notification("宣传推广：" + str(new_request_count) + " 人申请加入！")
+	_refresh_join_requests()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Rules pane – mutable group rules (VAL-MOD-007)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Rebuild the visible rules list from canonical ModerationManager.group_rules.
+## Called on ready, on rules_changed signal, and after any rule mutation.
+## Removed rules never linger after this refresh.
+func _refresh_rules_panel() -> void:
+	if rules_list == null:
+		return
+	for child in rules_list.get_children():
+		child.queue_free()
+
+	var rules: Array[Dictionary] = ModerationManager.get_rules()
+	if rules.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（暂无群规）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		rules_list.add_child(empty_lbl)
+		return
+
+	for i in range(rules.size()):
+		var rule: Dictionary = rules[i]
+		var rule_id: String = rule.get("rule_id", "")
+		var rule_text: String = rule.get("text", "")
+
+		# Each rule row: index label + text + edit btn + remove btn
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 3)
+
+		var idx_lbl: Label = Label.new()
+		idx_lbl.text = str(i + 1) + "."
+		idx_lbl.add_theme_font_size_override("font_size", 11)
+		idx_lbl.modulate = Color(0.7, 0.8, 1.0, 1.0)
+		idx_lbl.custom_minimum_size = Vector2(18, 0)
+		row.add_child(idx_lbl)
+
+		var text_lbl: Label = Label.new()
+		text_lbl.text = rule_text
+		text_lbl.add_theme_font_size_override("font_size", 11)
+		text_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_lbl.clip_text = true
+		row.add_child(text_lbl)
+
+		# Edit button
+		var edit_btn: Button = Button.new()
+		edit_btn.text = "✏"
+		edit_btn.add_theme_font_size_override("font_size", 10)
+		edit_btn.custom_minimum_size = Vector2(24, 0)
+		edit_btn.tooltip_text = "编辑此规则"
+		var captured_rule_id: String = rule_id
+		var captured_rule_text: String = rule_text
+		edit_btn.pressed.connect(func():
+			_on_edit_rule_pressed(captured_rule_id, captured_rule_text)
+		)
+		row.add_child(edit_btn)
+
+		# Remove button
+		var remove_btn: Button = Button.new()
+		remove_btn.text = "✕"
+		remove_btn.add_theme_font_size_override("font_size", 10)
+		remove_btn.custom_minimum_size = Vector2(24, 0)
+		remove_btn.tooltip_text = "删除此规则"
+		var captured_rid: String = rule_id
+		remove_btn.pressed.connect(func():
+			_on_remove_rule_pressed(captured_rid)
+		)
+		row.add_child(remove_btn)
+
+		rules_list.add_child(row)
+
+## Handler: add a new rule from the RulesInput field.
+## If _editing_rule_id is set, performs an in-place edit (preserving rule_id)
+## via ModerationManager.edit_rule() instead of a destructive remove-then-add.
+func _on_btn_add_rule_pressed() -> void:
+	if rules_input == null:
+		return
+	var text: String = rules_input.text.strip_edges()
+	if text.is_empty():
+		return
+	if _editing_rule_id != "":
+		# Edit path: mutate the existing rule in place, preserving its rule_id.
+		ModerationManager.edit_rule(_editing_rule_id, text)
+		_editing_rule_id = ""
+	else:
+		# Add path: create a new rule with a new rule_id.
+		ModerationManager.add_rule(text)
+	rules_input.text = ""
+	# rules_changed signal triggers _refresh_rules_panel automatically.
+
+## Handler: edit an existing rule inline.
+## Loads existing text into the input field and stores the rule_id so the
+## next submit calls edit_rule() (in-place mutation) instead of add_rule().
+## The rule remains in the list (with its stable rule_id) until confirmed.
+func _on_edit_rule_pressed(rule_id: String, current_text: String) -> void:
+	if rules_input == null:
+		return
+	# Store the rule_id being edited – the add handler will call edit_rule().
+	_editing_rule_id = rule_id
+	# Load the current text into the input field for the player to revise.
+	rules_input.text = current_text
+	# Do NOT remove the rule here; edit_rule() will mutate it in place.
+	# This preserves the rule_id identity (no remove-then-add).
+
+## Handler: remove a rule.
+func _on_remove_rule_pressed(rule_id: String) -> void:
+	ModerationManager.remove_rule(rule_id)
+	# rules_changed signal triggers refresh.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Registration status display
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _update_registration_status() -> void:
+	if registration_status == null:
+		return
+	if ModerationManager.registration_open:
+		var remaining: int = ModerationManager.get_registration_remaining_days()
+		registration_status.text = "📢 开放注册中（剩余 " + str(remaining) + " 天）"
+		registration_status.modulate = Color(0.4, 1.0, 0.6, 1.0)
+		registration_status.visible = true
+	else:
+		registration_status.text = "注册：已关闭"
+		registration_status.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		registration_status.visible = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Join request queue display
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _refresh_join_requests() -> void:
+	if join_requests_list == null:
+		return
+	for child in join_requests_list.get_children():
+		child.queue_free()
+
+	var requests: Array[Dictionary] = ModerationManager.join_requests
+	if requests.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（无待审请求）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		join_requests_list.add_child(empty_lbl)
+		return
+
+	for req in requests:
+		var applicant: Dictionary = req.get("applicant", {})
+		var req_id: String = req.get("request_id", "")
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var lbl: Label = Label.new()
+		lbl.text = applicant.get("username", "申请人")
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		# Only show the approve button if not already admitted (stale-path guard).
+		if not ModerationManager.is_request_admitted(req_id):
+			var approve_btn: Button = Button.new()
+			approve_btn.text = "批准"
+			approve_btn.add_theme_font_size_override("font_size", 11)
+			var captured_req_id: String = req_id
+			approve_btn.pressed.connect(func():
+				var admitted: bool = ModerationManager.approve_join_request(captured_req_id)
+				if admitted:
+					_refresh_join_requests()
+			)
+			row.add_child(approve_btn)
+
+		join_requests_list.add_child(row)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Admin / DM pane
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Open a DM thread for the selected roster member.
+## Preserves all surrounding shell state (unresolved counts, feed selection,
+## notification context) – only the DM pane content changes.
+func _on_btn_open_dm_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	_open_dm_context(selected_roster_member_id)
+
+## Activate a per-counterpart DM thread without touching any other shell state.
+func _open_dm_context(member_id: int) -> void:
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return
+
+	dm_active_member_id = member_id
+	var username: String = member.get("username", "群友")
+	dm_counterpart = username  # keep legacy field in sync
+
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+
+## Refresh the AdminLog area to show either the active DM thread or the
+## background admin/moderation history.
+## Does NOT touch feed_items, resolved_ids, selected_feed_id, or notifications.
+func _refresh_dm_pane() -> void:
+	# Update counterpart label
+	if dm_counterpart_label != null:
+		if dm_active_member_id == -1:
+			dm_counterpart_label.text = "（管理日志）"
+			dm_counterpart_label.modulate = Color(0.6, 0.7, 0.9, 1.0)
+		else:
+			var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+			var name: String = member.get("username", "群友") if not member.is_empty() else dm_counterpart
+			dm_counterpart_label.text = "💬 与 " + name + " 的私聊"
+			dm_counterpart_label.modulate = Color(0.5, 1.0, 0.8, 1.0)
+
+	# Re-render the admin log area
+	if admin_log == null:
+		return
+	for child in admin_log.get_children():
+		child.queue_free()
+
+	if dm_active_member_id == -1:
+		# No DM thread open: show the shared admin/moderation history log.
+		# This includes any entries that accumulated while a DM was open.
+		if _admin_log_entries.is_empty():
+			var placeholder: Label = Label.new()
+			placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
+			placeholder.add_theme_font_size_override("font_size", 11)
+			placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
+			placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			admin_log.add_child(placeholder)
+		else:
+			# Render buffered admin log entries (most recent ADMIN_LOG_MAX_ENTRIES).
+			for entry in _admin_log_entries:
+				var lbl: Label = Label.new()
+				lbl.text = entry.get("text", "")
+				lbl.add_theme_font_size_override("font_size", 11)
+				lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				admin_log.add_child(lbl)
+		return
+
+	# Show thread messages for the active counterpart
+	var thread_key: String = str(dm_active_member_id)
+	var messages: Array = dm_threads.get(thread_key, [])
+	if messages.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（暂无消息记录 – 发送首条私信吧）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.5, 0.5, 0.6, 1.0)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(empty_lbl)
+	else:
+		for msg in messages:
+			var lbl: Label = Label.new()
+			var sender: String = msg.get("sender", "?")
+			var text: String = msg.get("text", "")
+			var day: int = msg.get("day", 0)
+			lbl.text = "[Day " + str(day) + "] " + sender + ": " + text
+			lbl.add_theme_font_size_override("font_size", 11)
+			if sender == "管理员":
+				lbl.modulate = Color(0.6, 0.9, 1.0, 1.0)
+			else:
+				lbl.modulate = Color(0.85, 0.85, 0.85, 1.0)
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			admin_log.add_child(lbl)
+
+## Enable/disable DM action buttons based on DM state.
+func _update_dm_actions_state() -> void:
+	var has_dm: bool = dm_active_member_id != -1
+	if btn_encourage != null:
+		btn_encourage.disabled = not has_dm
+	if btn_dm_close != null:
+		btn_dm_close.disabled = not has_dm
+	if dm_input != null:
+		dm_input.editable = has_dm
+		if not has_dm:
+			dm_input.placeholder_text = "请先选择成员并开启私聊..."
+		else:
+			dm_input.placeholder_text = "私信成员..."
+
+## Append a message to the thread for the active counterpart.
+func _append_dm_message(sender: String, text: String) -> void:
+	if dm_active_member_id == -1:
+		return
+	var thread_key: String = str(dm_active_member_id)
+	if not dm_threads.has(thread_key):
+		dm_threads[thread_key] = []
+	dm_threads[thread_key].append({
+		"sender": sender,
+		"text": text,
+		"day": GameState.current_day
+	})
+	_refresh_dm_pane()
+
+## Send a text message to the active DM counterpart.
+## Produces immediate visible outcomes: thread update + feed notification.
+func _on_dm_send_pressed() -> void:
+	# Legacy path: if no DM is open but there's text, use old generic send
+	if dm_active_member_id == -1:
+		var msg: String = dm_input.text.strip_edges()
+		if msg.is_empty():
+			return
+		dm_counterpart = "群员"
+		_push_admin_log("[私信→" + dm_counterpart + "] " + msg)
+		dm_input.text = ""
+		_push_feed_system("📩 已发送私信给 " + dm_counterpart)
+		return
+
+	var msg: String = dm_input.text.strip_edges()
+	if msg.is_empty():
+		return
+
+	var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+	var username: String = member.get("username", "群友") if not member.is_empty() else dm_counterpart
+
+	# Record message in per-counterpart thread (immediate thread update)
+	_append_dm_message("管理员", msg)
+	dm_input.text = ""
+
+	# Simulate a brief reply from the member (visible thread outcome)
+	_append_dm_message(username, "收到，谢谢管理员！")
+
+	# Visible outcome: notification + feed system entry
+	_show_notification("📩 已向 " + username + " 发送私信")
+	_push_feed_system("📩 [私聊] 管理员 → " + username + ": " + msg)
+
+## Encourage action: send an encouraging DM, produces morale stat change.
+func _on_dm_encourage_pressed() -> void:
+	if dm_active_member_id == -1:
+		return
+	var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+	if member.is_empty():
+		return
+	var username: String = member.get("username", "群友")
+
+	# Thread update: visible DM action with counterpart-specific context
+	_append_dm_message("管理员", "你做得很好！感谢你对群组的贡献，继续加油！")
+	_append_dm_message(username, "谢谢管理员的鼓励！我会继续努力的！")
+
+	# Immediate stat change outcome
+	GameState.modify_stat("morale", 1)
+	GameState.modify_stat("activity", 1)
+
+	# Visible outcome: notification + feed entry
+	_show_notification("💪 鼓励了 " + username + " (士气+1, 活跃+1)")
+	_push_feed_system("💪 [私聊] 管理员鼓励了 " + username + "，群组士气小幅提升！")
+
+## Close the current DM thread context (preserves thread history and shell state).
+func _on_dm_close_pressed() -> void:
+	dm_active_member_id = -1
+	# dm_counterpart kept for legacy compatibility; clear display name
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+
+## Called when a member leaves the roster (ban/kick/departure).
+## If that member was the active DM counterpart, close the DM thread gracefully.
+func _close_dm_if_counterpart_left(member_id: int) -> void:
+	if dm_active_member_id == member_id:
+		dm_active_member_id = -1
+		_refresh_dm_pane()
+		_update_dm_actions_state()
+
+## Adds a log entry to the shared admin/moderation history buffer.
+## Entries are ALWAYS recorded regardless of whether a DM thread is open.
+## When no DM thread is open, the entry is immediately rendered in admin_log.
+## When a DM thread is open, the entry queues in _admin_log_entries and
+## becomes visible in admin_log once the DM is closed (background preservation).
+func _push_admin_log(text: String) -> void:
+	# Always append to the shared admin history buffer (never drop).
+	var entry: Dictionary = {
+		"text": text,
+		"day": GameState.current_day
+	}
+	_admin_log_entries.append(entry)
+	# Trim oldest entries if the buffer exceeds the cap.
+	while _admin_log_entries.size() > ADMIN_LOG_MAX_ENTRIES:
+		_admin_log_entries.pop_front()
+
+	# If no DM is open, render immediately in admin_log.
+	# If DM is open, skip rendering here – _refresh_dm_pane handles the DM view.
+	# The queued entries will be shown after the DM is closed.
+	if dm_active_member_id == -1 and admin_log != null:
+		var lbl: Label = Label.new()
+		lbl.text = text
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(lbl)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Notifications / overlays
+# ─────────────────────────────────────────────────────────────────────────────
 
 func _show_notification(message: String) -> void:
 	notification_label.text = message
 	notification_panel.visible = true
 	await get_tree().create_timer(3.0).timeout
 	notification_panel.visible = false
+
+func _on_urgent_alert(alert_type: String, message: String) -> void:
+	var titles: Dictionary = {
+		"member_count": "⚠ 成员危机",
+		"morale": "⚠ 士气崩溃"
+	}
+	# Capture shell context before overlay opens.
+	_pre_overlay_unresolved_count = _count_unresolved()
+	_pre_overlay_selected_id = selected_feed_id
+	_pre_overlay_pacing = GameState.pacing_mode
+	# Mark that an overlay is active so save/load normalization can correct pacing.
+	_saved_during_overlay = true
+	# Pause progression while the urgent alert is visible.
+	GameState.set_pacing_mode("pause")
+	var alert_scene: PackedScene = load("res://scenes/UrgentAlert.tscn")
+	var alert: Control = alert_scene.instantiate()
+	add_child(alert)
+	alert.setup(titles.get(alert_type, "⚠ 紧急警报"), message)
+	if alert.has_signal("dismissed"):
+		alert.dismissed.connect(_on_overlay_dismissed)
 
 func _on_game_over(reason: String) -> void:
 	_save_game()
@@ -148,8 +1512,142 @@ func _on_golden_era() -> void:
 	SteamManager.unlock_achievement("GOLDEN_ERA")
 	_show_notification("黄金时代！你的群组达到了巅峰！")
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Shell state persistence
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Return a serializable snapshot of all shell-local state.
+func get_shell_save_data() -> Dictionary:
+	# Convert resolved_ids Dictionary keys to an Array for JSON round-trip safety.
+	var resolved_list: Array = resolved_ids.keys()
+	# Serialize dm_threads: keys are already strings, values are arrays of dicts.
+	return {
+		"feed_items": feed_items.duplicate(true),
+		"selected_feed_id": selected_feed_id,
+		"resolved_ids": resolved_list,
+		"dm_counterpart": dm_counterpart,
+		"dm_active_member_id": dm_active_member_id,
+		"dm_threads": dm_threads.duplicate(true),
+		"feed_id_counter": _feed_id_counter,
+		# Overlay normalization: persist whether an overlay was active at save time
+		# and what the pre-overlay pacing was, so load can restore correctly.
+		"saved_during_overlay": _saved_during_overlay,
+		"pre_overlay_pacing": _pre_overlay_pacing,
+		# Persist roster selection so it can be restored after reload.
+		"selected_roster_member_id": selected_roster_member_id,
+		# Persist the shared admin/moderation log buffer so history is not lost
+		# across save/load, even entries that arrived while DM was open.
+		"admin_log_entries": _admin_log_entries.duplicate(true)
+	}
+
+## Restore shell-local state from a previously saved snapshot.
+## Safe to call with an empty or legacy dictionary (all fields default gracefully).
+func load_shell_save_data(data: Dictionary) -> void:
+	_feed_id_counter = data.get("feed_id_counter", 0)
+	selected_feed_id = data.get("selected_feed_id", "")
+	dm_counterpart = data.get("dm_counterpart", "")
+	dm_active_member_id = data.get("dm_active_member_id", -1)
+
+	# Restore dm_threads: ensure values are Array (JSON round-trip may produce
+	# untyped arrays, which is fine for our usage).
+	dm_threads.clear()
+	var raw_threads: Dictionary = data.get("dm_threads", {})
+	for key in raw_threads:
+		var msgs: Array = raw_threads[key]
+		dm_threads[key] = msgs
+
+	# After restoring DM state, verify the counterpart is still active.
+	# If the saved counterpart no longer exists in the roster, close the thread.
+	if dm_active_member_id != -1:
+		var member: Dictionary = MemberGenerator.get_member(dm_active_member_id)
+		if member.is_empty():
+			dm_active_member_id = -1
+
+	# Restore resolved_ids set from the saved list.
+	resolved_ids.clear()
+	for rid in data.get("resolved_ids", []):
+		resolved_ids[rid] = true
+
+	# Restore feed items, ensuring each entry has all expected keys.
+	feed_items.clear()
+	for raw in data.get("feed_items", []):
+		var raw_type: String = raw.get("type", "system")
+		# Infer presentation for legacy saves that lack the "presentation" field.
+		# Legacy event entries did not have a presentation type; default to "chat"
+		# so they still render compactly rather than as large narration blocks.
+		var raw_presentation: String = raw.get("presentation", "")
+		if raw_presentation == "":
+			if raw_type == "event":
+				raw_presentation = "chat"
+			else:
+				raw_presentation = "system"
+		var entry: Dictionary = {
+			"id": raw.get("id", _next_feed_id()),
+			"type": raw_type,
+			"presentation": raw_presentation,
+			"text": raw.get("text", ""),
+			"actionable": raw.get("actionable", false),
+			"resolved": raw.get("resolved", false)
+		}
+		if raw.has("event_data"):
+			entry["event_data"] = raw["event_data"]
+		if raw.has("event_id"):
+			entry["event_id"] = raw["event_id"]
+		# Restore per-instance identity if present (new field after this fix).
+		if raw.has("event_instance_id"):
+			entry["event_instance_id"] = raw["event_instance_id"]
+		feed_items.append(entry)
+
+	# Restore roster selection if the member is still active.
+	var saved_roster_selection: int = data.get("selected_roster_member_id", -1)
+	if saved_roster_selection != -1:
+		var m: Dictionary = MemberGenerator.get_member(saved_roster_selection)
+		selected_roster_member_id = saved_roster_selection if not m.is_empty() else -1
+	else:
+		selected_roster_member_id = -1
+
+	# ── Overlay normalization on load ─────────────────────────────────────────
+	# If the save was made while an overlay was open, the overlay is gone after
+	# load but the pre-overlay pacing should be restored instead of keeping the
+	# overlay-induced "pause" that was written into GameState.pacing_mode.
+	_saved_during_overlay = data.get("saved_during_overlay", false)
+	_pre_overlay_pacing = data.get("pre_overlay_pacing", "")
+	if _saved_during_overlay and _pre_overlay_pacing != "":
+		# Restore the pacing that was active BEFORE the overlay interrupted it.
+		GameState.set_pacing_mode(_pre_overlay_pacing)
+		_saved_during_overlay = false
+		_pre_overlay_pacing = ""
+
+	# ── Restore admin log buffer ──────────────────────────────────────────────
+	# Legacy saves without "admin_log_entries" get an empty buffer (safe default).
+	_admin_log_entries.clear()
+	var raw_admin_log: Array = data.get("admin_log_entries", [])
+	for raw_entry in raw_admin_log:
+		_admin_log_entries.append({
+			"text": raw_entry.get("text", ""),
+			"day": raw_entry.get("day", 0)
+		})
+
+	_render_feed()
+	_refresh_dm_pane()
+	_update_dm_actions_state()
+
+	# Restore selection panel if a selected item still exists in the feed.
+	if selected_feed_id != "":
+		for entry in feed_items:
+			if entry["id"] == selected_feed_id and entry.get("actionable", false) and not entry.get("resolved", false):
+				_show_selection_context(entry)
+				return
+		# Selected item no longer actionable/present – clear panel.
+		selected_feed_id = ""
+		_clear_selection_panel()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Persistence
+# ─────────────────────────────────────────────────────────────────────────────
+
 func _save_game() -> void:
-	SaveManager.auto_save()
+	SaveManager.auto_save(self)
 
 func _on_menu_pressed() -> void:
 	var menu_scene: PackedScene = load("res://scenes/GameMenu.tscn")
@@ -158,13 +1656,3 @@ func _on_menu_pressed() -> void:
 
 func _on_restart_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
-
-func _on_urgent_alert(alert_type: String, message: String) -> void:
-	var titles: Dictionary = {
-		"member_count": "⚠ 成员危机",
-		"morale": "⚠ 士气崩溃"
-	}
-	var alert_scene: PackedScene = load("res://scenes/UrgentAlert.tscn")
-	var alert: Control = alert_scene.instantiate()
-	add_child(alert)
-	alert.setup(titles.get(alert_type, "⚠ 紧急警报"), message)

@@ -1,0 +1,21 @@
+{
+  "featureId": "social-realism-runtime-fixes",
+  "reviewedAt": "2026-04-07T13:30:00Z",
+  "commitId": "f072c34",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The fix commit directly addresses the prior mutable-rule failure by preserving canonical rule identity in the Game UI edit flow, and it also narrows publicity surges to an explicit authored event whitelist instead of generic positive growth resolutions. I did not find a new high-confidence correctness bug in the reviewed runtime changes.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The worker handoff claims the new persistence verifier proves visible continuity through the actual Game runtime path, but the transcript skeleton for the prior persistence fix shows the verifier used a proxy implementation (`GameShellProxy`) instead of the real Game scene/script path. The skill now documents 'No verifier proxies', but that gap was only discovered through review churn rather than being caught earlier by shared guidance.",
+      "evidence": "C:\\Users\\songl\\.factory\\missions\\1a333a81-9dd6-46fa-8730-f5f6a45cca33\\worker-transcripts.jsonl (session 384705d6 context references prior review loop); .factory/skills/godot-gameplay-worker/SKILL.md now explicitly says 'IMPORTANT: No verifier proxies'; prior scrutiny failure summary at D:\\exp\\my-group-moderator\\.factory\\validation\\social-realism-followup\\scrutiny\\reviews\\mutable-rules-management-followup.json and features.json entries around social-realism-visible-persistence-continuity-fix / visible-persistence-real-scene-verifier-fix show the process correction was learned after the fact."
+    }
+  ],
+  "addressesFailureFrom": "D:\\exp\\my-group-moderator\\.factory\\validation\\social-realism-followup\\scrutiny\\reviews\\mutable-rules-management-followup.json",
+  "summary": "Reviewed mission docs, the original failed review, the fix handoff/transcript skeleton, and both commits `01ab6ef` and `f072c34`. The runtime fix correctly replaces the rule edit remove-then-add flow with an in-place `edit_rule(...)` path that preserves `rule_id`, and it removes the generic `category == growth && choice_index == 0` publicity trigger in favor of an explicit publicity-event whitelist. I found no new blocking or non-blocking code issues in scope; the fix adequately addresses the original mutable-rules failure and also fixes publicity-surge scoping as intended."
+}

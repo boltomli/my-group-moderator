@@ -3,12 +3,21 @@ extends Node
 signal event_triggered(event_data: Dictionary)
 signal event_resolved
 signal inbox_updated
+signal delayed_consequence_fired(outcome: Dictionary)
 
 var events_pool: Array[Dictionary] = []
 var recent_events: Array[String] = []
 var pending_events: Array[Dictionary] = []
 var delayed_consequences: Array[Dictionary] = []
 var cooldown_days: int = 30
+
+# ── Cadence configuration ─────────────────────────────────────────────────────
+# Target 2-4 new actionable items surfaced per logical day at baseline.
+const MIN_ITEMS_PER_DAY: int = 2
+const MAX_ITEMS_PER_DAY: int = 4
+
+# How many items we have already surfaced in the current logical day.
+# Owned by GameState._items_surfaced_today; accessed via GameState.
 
 var _event_file_loaded: bool = false
 
@@ -92,7 +101,19 @@ func trigger_random_event(members: Array) -> Dictionary:
 	pending_events.append(event_data)
 	inbox_updated.emit()
 	event_triggered.emit(event_data)
+	GameState.on_item_surfaced()
 	return event_data
+
+# Surface the 2-4 actionable items for the start of a new logical day.
+# Called from Game.gd when a day advances under auto-progression.
+func surface_day_events(members: Array) -> int:
+	var target_count: int = randi_range(MIN_ITEMS_PER_DAY, MAX_ITEMS_PER_DAY)
+	var surfaced: int = 0
+	for _i in range(target_count):
+		var ev: Dictionary = trigger_random_event(members)
+		if not ev.is_empty():
+			surfaced += 1
+	return surfaced
 
 func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 	var prepared: Dictionary = event.duplicate(true)
@@ -109,17 +130,35 @@ func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 		prepared["text"] = prepared["text"].replace("{member2}", m2.get("username", "群友"))
 		prepared["member2_id"] = m2.get("id", "")
 	
+	# Assign a stable per-instance identity so repeated occurrences of the same
+	# event template remain separately visible in the feed.  This is distinct from
+	# the template "id" which is shared across all instances of that event type.
+	if not prepared.has("instance_id") or prepared["instance_id"] == "":
+		prepared["instance_id"] = prepared.get("id", "evt") + "_" + str(Time.get_ticks_usec()) + "_" + str(randi())
+	
 	return prepared
 
 func resolve_event(event_id: String, choice_index: int) -> Dictionary:
+	# event_id here may be either an instance_id (new) or a template id (legacy).
+	# We first try to match by instance_id, then fall back to template id to
+	# avoid breaking saves created before per-instance identities were introduced.
 	var event: Dictionary = {}
 	var event_idx: int = -1
 	
 	for i in range(pending_events.size()):
-		if pending_events[i].get("id") == event_id:
+		if pending_events[i].get("instance_id", "") == event_id:
 			event = pending_events[i]
 			event_idx = i
 			break
+	
+	if event.is_empty():
+		# Fallback: match by template id (only used for legacy pending_events that
+		# were loaded from saves written before this fix).
+		for i in range(pending_events.size()):
+			if pending_events[i].get("id") == event_id:
+				event = pending_events[i]
+				event_idx = i
+				break
 	
 	if event.is_empty():
 		return {}
@@ -153,12 +192,34 @@ func check_delayed_consequences() -> void:
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 			triggered.append(consequence)
+			delayed_consequence_fired.emit(outcome)
 	
 	for t in triggered:
 		delayed_consequences.erase(t)
+	
+	if triggered.size() > 0:
+		inbox_updated.emit()
 
 func get_pending_events() -> Array[Dictionary]:
 	return pending_events
 
 func add_custom_event(event_data: Dictionary) -> void:
 	events_pool.append(event_data)
+
+func get_save_data() -> Dictionary:
+	return {
+		"pending_events": pending_events.duplicate(true),
+		"delayed_consequences": delayed_consequences.duplicate(true),
+		"recent_events": recent_events.duplicate()
+	}
+
+func load_save_data(data: Dictionary) -> void:
+	pending_events.clear()
+	for pe in data.get("pending_events", []):
+		pending_events.append(pe)
+	delayed_consequences.clear()
+	for dc in data.get("delayed_consequences", []):
+		delayed_consequences.append(dc)
+	recent_events.clear()
+	for re in data.get("recent_events", []):
+		recent_events.append(re)

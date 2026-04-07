@@ -4,6 +4,7 @@ signal stats_changed
 signal day_advanced(new_day: int)
 signal game_over(reason: String)
 signal golden_era_achieved
+signal pacing_changed(mode: String)  # "pause" | "normal" | "fast"
 
 var member_count: int = 50
 var morale: int = 60
@@ -18,6 +19,28 @@ var min_stats: int = 0
 
 var is_game_active: bool = false
 
+# ── Pacing / auto-progression state ──────────────────────────────────────────
+# pacing_mode: "pause" | "normal" | "fast"
+var pacing_mode: String = "normal"
+
+# Seconds of real time per logical day at each mode.
+const PACING_INTERVALS: Dictionary = {
+	"pause":  0.0,   # halted
+	"normal": 8.0,   # one day every 8 s
+	"fast":   3.0    # one day every 3 s
+}
+
+# Accumulated real-time seconds since last day tick.
+var _pacing_accumulator: float = 0.0
+
+# Items surfaced this day so far (tracks multiple items per day without
+# multiplying passive decay).
+var _items_surfaced_today: int = 0
+
+# Per-day passive-decay applied flag – ensures decay fires exactly once per
+# logical day even when multiple items are resolved intra-day.
+var _day_decay_applied: bool = false
+
 func _ready() -> void:
 	pass
 
@@ -30,6 +53,10 @@ func initialize_new_game() -> void:
 	group_level = 1
 	member_days = 0
 	is_game_active = true
+	pacing_mode = "normal"
+	_pacing_accumulator = 0.0
+	_items_surfaced_today = 0
+	_day_decay_applied = false
 	stats_changed.emit()
 
 func get_stats() -> Dictionary:
@@ -41,6 +68,40 @@ func get_stats() -> Dictionary:
 		"current_day": current_day,
 		"group_level": group_level
 	}
+
+# ── Pacing controls ───────────────────────────────────────────────────────────
+
+func set_pacing_mode(mode: String) -> void:
+	if mode not in PACING_INTERVALS:
+		return
+	pacing_mode = mode
+	_pacing_accumulator = 0.0
+	pacing_changed.emit(mode)
+
+func get_pacing_interval() -> float:
+	return PACING_INTERVALS.get(pacing_mode, 8.0)
+
+# Called every frame by an autoloop (or manually) when the game is active.
+func tick_pacing(delta: float) -> void:
+	if not is_game_active:
+		return
+	if pacing_mode == "pause":
+		return
+	var interval: float = get_pacing_interval()
+	if interval <= 0.0:
+		return
+	_pacing_accumulator += delta
+	if _pacing_accumulator >= interval:
+		_pacing_accumulator -= interval
+		advance_day()
+
+# ── Intra-day item tracking ───────────────────────────────────────────────────
+
+func on_item_surfaced() -> void:
+	_items_surfaced_today += 1
+
+func get_items_surfaced_today() -> int:
+	return _items_surfaced_today
 
 func modify_stat(stat_name: String, amount: int) -> void:
 	match stat_name:
@@ -58,8 +119,16 @@ func modify_stat(stat_name: String, amount: int) -> void:
 func advance_day() -> void:
 	current_day += 1
 	member_days += member_count
-	activity = clampi(activity - 2, 0, max_stats)
-	morale = clampi(morale - 1, 0, max_stats)
+	# Per-day passive decay – fires exactly once per logical day advance.
+	if not _day_decay_applied:
+		activity = clampi(activity - 2, 0, max_stats)
+		morale = clampi(morale - 1, 0, max_stats)
+		_day_decay_applied = true
+	# Reset intra-day counters for the new day.
+	_items_surfaced_today = 0
+	_day_decay_applied = false
+	# Check delayed consequences through EventManager.
+	EventManager.check_delayed_consequences()
 	day_advanced.emit(current_day)
 	_check_game_conditions()
 	_check_level_up()
@@ -105,7 +174,10 @@ func get_save_data() -> Dictionary:
 		"activity": activity,
 		"current_day": current_day,
 		"group_level": group_level,
-		"member_days": member_days
+		"member_days": member_days,
+		"pacing_mode": pacing_mode,
+		"items_surfaced_today": _items_surfaced_today,
+		"day_decay_applied": _day_decay_applied
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -116,5 +188,9 @@ func load_save_data(data: Dictionary) -> void:
 	current_day = data.get("current_day", 1)
 	group_level = data.get("group_level", 1)
 	member_days = data.get("member_days", 0)
+	pacing_mode = data.get("pacing_mode", "normal")
+	_items_surfaced_today = data.get("items_surfaced_today", 0)
+	_day_decay_applied = data.get("day_decay_applied", false)
+	_pacing_accumulator = 0.0  # reset real-time accumulator on load
 	is_game_active = true
 	stats_changed.emit()

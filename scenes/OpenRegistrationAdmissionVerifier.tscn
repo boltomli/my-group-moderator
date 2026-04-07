@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://openregadmissverif01"]
+
+[ext_resource type="Script" path="res://scripts/OpenRegistrationAdmissionVerifier.gd" id="1_script"]
+
+[node name="OpenRegistrationAdmissionVerifier" type="Node"]
+script = ExtResource("1_script")

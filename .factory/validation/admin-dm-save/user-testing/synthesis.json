@@ -1,0 +1,29 @@
+{
+  "milestone": "admin-dm-save",
+  "round": 1,
+  "status": "pass",
+  "validatedAssertions": [
+    "VAL-DM-001",
+    "VAL-DM-002",
+    "VAL-DM-003",
+    "VAL-SAVE-001",
+    "VAL-SAVE-002",
+    "VAL-SAVE-003",
+    "VAL-SAVE-004",
+    "VAL-CROSS-005",
+    "VAL-CROSS-006",
+    "VAL-CROSS-007",
+    "VAL-CROSS-008"
+  ],
+  "evidenceSources": [
+    "scripts/DMVerifier.gd",
+    "scripts/SaveLoadVerifier.gd",
+    "scripts/DMAdminHistoryVerifier.gd",
+    "scripts/LegacyAchievementSaveVerifier.gd",
+    "handoffs/2026-04-06T18-34-01-361Z__user-testing-validator-admin-dm-save__0e66ba00-f262-4a2a-8c34-413c5052a5a5.json"
+  ],
+  "notes": [
+    "Milestone validation was synthesized from deterministic Godot verifier scene coverage and the validator handoff because the user-testing worker did not persist this file automatically.",
+    "Autoload-dependent verifier logic should continue to run through project-entry verifier scenes rather than bare godot --script in this environment."
+  ]
+}

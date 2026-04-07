@@ -1,0 +1,28 @@
+﻿{
+  "featureId": "moderation-and-growth-actions",
+  "reviewedAt": "2026-04-07T00:00:00Z",
+  "commitId": "634bf70",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature implemented the requested moderation surface and most individual action semantics, but the original commit does not fully satisfy the expected behavior and contract coverage because fresh-game moderation state clearing is missing in this diff and open-registration auto-admit feedback is not wired into Game.gd. Those gaps were later addressed by follow-up fixes, confirming they were real defects in this reviewed feature version.",
+    "issues": [
+      {
+        "file": "scripts/Game.gd",
+        "line": 126,
+        "severity": "blocking",
+        "description": "`Game.gd` defines `_on_applicant_auto_admitted`, but `_connect_signals()` never connects `ModerationManager.applicant_auto_admitted` to it. While registration is open, `add_join_request()` auto-admits applicants, yet the player never receives the intended open-registration-specific notification/admin-context propagation described by the feature; only the generic `member_joined` path runs."
+      },
+      {
+        "file": "scripts/NewGame.gd",
+        "line": 83,
+        "severity": "blocking",
+        "description": "This feature's description explicitly requires a fresh game to start with cleared moderation-domain state, but commit `634bf70` does not reset `ModerationManager` during new-game initialization. As a result, bans, join requests, and an open-registration window can leak from a prior session into a newly started game until the later fix commit `d6934aa` adds `ModerationManager.reset()` in `NewGame.gd`."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the feature metadata, handoff, transcript skeleton, worker skill, architecture guidance, and commit `634bf70`. The implementation covers temp-ban, kick, invite, join-request queue, duplicate prevention, and save payload wiring, but it fails the feature as originally shipped because fresh games did not clear moderation state and open-registration auto-admit feedback was only partially wired."
+}

@@ -1,12 +1,12 @@
-[gd_scene load_steps=5 format=3 uid="uid://f0z4m5n6o7p8q"]
+[gd_scene load_steps=8 format=3 uid="uid://f0z4m5n6o7p8q"]
 
 [ext_resource type="Script" path="res://scripts/Game.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0.1, 0.12, 0.16, 1.0)
+bg_color = Color(0.08, 0.09, 0.12, 1.0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.18, 0.2, 0.26, 0.95)
+bg_color = Color(0.14, 0.16, 0.22, 0.97)
 corner_radius_top_left = 8
 corner_radius_top_right = 8
 corner_radius_bottom_right = 8
@@ -14,6 +14,27 @@ corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 bg_color = Color(0.29, 0.45, 0.65, 1.0)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pinned"]
+bg_color = Color(0.22, 0.28, 0.20, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rules"]
+bg_color = Color(0.20, 0.22, 0.30, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_selected"]
+bg_color = Color(0.25, 0.40, 0.60, 0.85)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -41,28 +62,96 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 10.0
-offset_bottom = 80.0
+offset_top = 5.0
+offset_bottom = 60.0
 grow_horizontal = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="DayLabel" type="Label" parent="TopBar"]
 layout_mode = 1
-offset_left = 20.0
+offset_left = 16.0
 offset_top = 5.0
-offset_right = 200.0
-offset_bottom = 35.0
-theme_override_font_sizes/font_size = 24
+offset_right = 180.0
+offset_bottom = 30.0
+theme_override_font_sizes/font_size = 20
 text = "第 1 天"
 
 [node name="LevelLabel" type="Label" parent="TopBar"]
 layout_mode = 1
-offset_left = 20.0
-offset_top = 35.0
+offset_left = 16.0
+offset_top = 30.0
 offset_right = 200.0
-offset_bottom = 60.0
-theme_override_font_sizes/font_size = 14
+offset_bottom = 52.0
+theme_override_font_sizes/font_size = 12
 text = "群等级: Lv.1"
+
+[node name="StatsBar" type="HBoxContainer" parent="TopBar"]
+layout_mode = 1
+offset_left = 210.0
+offset_top = 8.0
+offset_right = 680.0
+offset_bottom = 52.0
+theme_override_constants/separation = 20
+
+[node name="MemberStat" type="Label" parent="TopBar/StatsBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "成员: 50"
+
+[node name="MoraleStat" type="Label" parent="TopBar/StatsBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "士气: 60"
+
+[node name="ReputationStat" type="Label" parent="TopBar/StatsBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "声望: 50"
+
+[node name="ActivityStat" type="Label" parent="TopBar/StatsBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "活跃: 40"
+
+[node name="PacingBar" type="HBoxContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -310.0
+offset_top = 8.0
+offset_right = -100.0
+offset_bottom = -8.0
+grow_horizontal = 0
+theme_override_constants/separation = 4
+
+[node name="PacingLabel" type="Label" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "速度:"
+vertical_alignment = 1
+
+[node name="BtnPause" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "⏸ 暂停"
+toggle_mode = true
+
+[node name="BtnNormal" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "▶ 正常"
+toggle_mode = true
+button_pressed = true
+
+[node name="BtnFast" type="Button" parent="TopBar/PacingBar"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "⏩ 加速"
+toggle_mode = true
 
 [node name="MenuBtn" type="Button" parent="TopBar"]
 layout_mode = 1
@@ -71,167 +160,376 @@ anchor_left = 1.0
 anchor_top = 0.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -120.0
-offset_top = 10.0
-offset_right = -20.0
-offset_bottom = -10.0
+offset_left = -90.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -8.0
 grow_horizontal = 0
 grow_vertical = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 text = "菜单"
 
-[node name="LeftPanel" type="Panel" parent="."]
+[node name="MainSplit" type="HSplitContainer" parent="."]
 layout_mode = 1
-anchors_preset = 10
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 10.0
-offset_top = 90.0
-offset_right = 320.0
-offset_bottom = -10.0
+offset_left = 6.0
+offset_top = 68.0
+offset_right = -6.0
+offset_bottom = -6.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+split_offset = -640
 
-[node name="StatsTitle" type="Label" parent="LeftPanel"]
-layout_mode = 1
-offset_left = 15.0
-offset_top = 15.0
-offset_right = 200.0
-offset_bottom = 45.0
-theme_override_font_sizes/font_size = 20
-text = "群组状态"
-
-[node name="StatsContainer" type="VBoxContainer" parent="LeftPanel"]
-layout_mode = 1
-offset_left = 15.0
-offset_top = 55.0
-offset_right = 300.0
-offset_bottom = 200.0
-theme_override_constants/separation = 12
-
-[node name="MemberCount" type="HBoxContainer" parent="LeftPanel/StatsContainer"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="LeftPanel/StatsContainer/MemberCount"]
+[node name="LeftPane" type="VBoxContainer" parent="MainSplit"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-text = "成员数"
+size_flags_vertical = 3
+theme_override_constants/separation = 4
 
-[node name="Value" type="Label" parent="LeftPanel/StatsContainer/MemberCount"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "50"
-horizontal_alignment = 2
-
-[node name="Morale" type="HBoxContainer" parent="LeftPanel/StatsContainer"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="LeftPanel/StatsContainer/Morale"]
+[node name="PinnedPanel" type="Panel" parent="MainSplit/LeftPane"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-text = "士气"
+custom_minimum_size = Vector2(0, 64)
+theme_override_styles/panel = SubResource("StyleBoxFlat_pinned")
 
-[node name="Value" type="Label" parent="LeftPanel/StatsContainer/Morale"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "60"
-horizontal_alignment = 2
-
-[node name="Reputation" type="HBoxContainer" parent="LeftPanel/StatsContainer"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="LeftPanel/StatsContainer/Reputation"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-text = "声望"
-
-[node name="Value" type="Label" parent="LeftPanel/StatsContainer/Reputation"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "50"
-horizontal_alignment = 2
-
-[node name="Activity" type="HBoxContainer" parent="LeftPanel/StatsContainer"]
-layout_mode = 2
-
-[node name="Label" type="Label" parent="LeftPanel/StatsContainer/Activity"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-text = "活跃度"
-
-[node name="Value" type="Label" parent="LeftPanel/StatsContainer/Activity"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "40"
-horizontal_alignment = 2
-
-[node name="InboxTitle" type="Label" parent="LeftPanel"]
+[node name="PinnedTitle" type="Label" parent="MainSplit/LeftPane/PinnedPanel"]
 layout_mode = 1
-offset_left = 15.0
-offset_top = 220.0
-offset_right = 200.0
-offset_bottom = 250.0
-theme_override_font_sizes/font_size = 20
-text = "待处理事项"
+offset_left = 10.0
+offset_top = 5.0
+offset_right = 120.0
+offset_bottom = 26.0
+theme_override_font_sizes/font_size = 13
+text = "📌 群置顶"
 
-[node name="InboxContainer" type="ScrollContainer" parent="LeftPanel"]
+[node name="PinnedContent" type="Label" parent="MainSplit/LeftPane/PinnedPanel"]
 layout_mode = 1
-offset_left = 15.0
-offset_top = 260.0
-offset_right = 300.0
-offset_bottom = 580.0
+offset_left = 10.0
+offset_top = 26.0
+offset_right = 390.0
+offset_bottom = 58.0
+theme_override_font_sizes/font_size = 12
+text = "欢迎加入本群！请遵守群规，文明交流。"
+autowrap_mode = 2
 
-[node name="InboxList" type="VBoxContainer" parent="LeftPanel/InboxContainer"]
+[node name="RulesPanel" type="Panel" parent="MainSplit/LeftPane"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+custom_minimum_size = Vector2(0, 100)
+theme_override_styles/panel = SubResource("StyleBoxFlat_rules")
 
-[node name="MainContent" type="Panel" parent="."]
+[node name="RulesTitle" type="Label" parent="MainSplit/LeftPane/RulesPanel"]
 layout_mode = 1
-anchors_preset = 11
-anchor_left = 1.0
-anchor_top = 0.0
+offset_left = 10.0
+offset_top = 5.0
+offset_right = 120.0
+offset_bottom = 26.0
+theme_override_font_sizes/font_size = 13
+text = "📋 群规"
+
+[node name="RulesScroll" type="ScrollContainer" parent="MainSplit/LeftPane/RulesPanel"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 28.0
+offset_right = -6.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RulesList" type="VBoxContainer" parent="MainSplit/LeftPane/RulesPanel/RulesScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="RulesAddRow" type="HBoxContainer" parent="MainSplit/LeftPane/RulesPanel"]
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.0
+anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -940.0
-offset_top = 90.0
-offset_right = -10.0
-offset_bottom = -10.0
-grow_horizontal = 0
-grow_vertical = 2
+offset_left = 6.0
+offset_top = -32.0
+offset_right = -6.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 4
+
+[node name="RulesInput" type="LineEdit" parent="MainSplit/LeftPane/RulesPanel/RulesAddRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入新群规..."
+theme_override_font_sizes/font_size = 11
+
+[node name="BtnAddRule" type="Button" parent="MainSplit/LeftPane/RulesPanel/RulesAddRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "＋添加"
+
+[node name="FeedScroll" type="ScrollContainer" parent="MainSplit/LeftPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="FeedList" type="VBoxContainer" parent="MainSplit/LeftPane/FeedScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="SelectionPanel" type="Panel" parent="MainSplit/LeftPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 120)
+theme_override_styles/panel = SubResource("StyleBoxFlat_selected")
+visible = true
+
+[node name="SelectionTitle" type="Label" parent="MainSplit/LeftPane/SelectionPanel"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 5.0
+offset_right = 390.0
+offset_bottom = 26.0
+theme_override_font_sizes/font_size = 14
+text = "💬 等待选择事项..."
+
+[node name="SelectionText" type="RichTextLabel" parent="MainSplit/LeftPane/SelectionPanel"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 28.0
+offset_right = 390.0
+offset_bottom = 78.0
+theme_override_font_sizes/normal_font_size = 12
+text = "从上方群聊列表点击可处理的事项。"
+
+[node name="SelectionChoices" type="HBoxContainer" parent="MainSplit/LeftPane/SelectionPanel"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 80.0
+offset_right = 390.0
+offset_bottom = 114.0
+theme_override_constants/separation = 8
+
+[node name="RightColumn" type="VSplitContainer" parent="MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(320, 0)
+split_offset = -260
+
+[node name="ParticipantPane" type="Panel" parent="MainSplit/RightColumn"]
+layout_mode = 2
+size_flags_vertical = 3
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
-[node name="ContentTitle" type="Label" parent="MainContent"]
+[node name="RosterTitle" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
 layout_mode = 1
-offset_left = 20.0
-offset_top = 20.0
-offset_right = 400.0
-offset_bottom = 55.0
-theme_override_font_sizes/font_size = 24
-text = "欢迎来到群主模拟器"
+offset_left = 10.0
+offset_top = 6.0
+offset_right = 300.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 15
+text = "👥 参与者"
 
-[node name="ContentText" type="RichTextLabel" parent="MainContent"]
+[node name="RosterCount" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
 layout_mode = 1
-offset_left = 20.0
-offset_top = 70.0
-offset_right = 920.0
-offset_bottom = 450.0
+offset_left = 200.0
+offset_top = 6.0
+offset_right = 310.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 13
+text = "50人"
+horizontal_alignment = 2
+
+[node name="RosterSelectedLabel" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 30.0
+offset_right = 314.0
+offset_bottom = 48.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 11
+text = "未选择成员"
+modulate = Color(0.6, 0.6, 0.6, 1.0)
+autowrap_mode = 0
+
+[node name="ModerationButtons" type="HBoxContainer" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 50.0
+offset_right = 314.0
+offset_bottom = 74.0
+grow_horizontal = 2
+theme_override_constants/separation = 3
+
+[node name="BtnBan" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+theme_override_font_sizes/font_size = 10
+text = "🔇封禁"
+
+[node name="BtnKick" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+theme_override_font_sizes/font_size = 10
+text = "🚫踢出"
+
+[node name="BtnInvite" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "🎉邀请"
+
+[node name="BtnOpenReg" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "📢开放注册"
+
+[node name="BtnAddJoinReq" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "📩模拟申请"
+
+[node name="BtnOpenDM" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+theme_override_font_sizes/font_size = 10
+text = "💬私聊"
+
+[node name="RegistrationStatus" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 76.0
+offset_right = 314.0
+offset_bottom = 92.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 11
+text = "注册：已关闭"
+modulate = Color(0.6, 0.6, 0.6, 1.0)
+
+[node name="JoinRequestsLabel" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 94.0
+offset_right = 314.0
+offset_bottom = 110.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 11
+text = "📩 加入申请"
+modulate = Color(0.8, 0.9, 1.0, 1.0)
+
+[node name="JoinRequestsScroll" type="ScrollContainer" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+offset_left = 6.0
+offset_top = 112.0
+offset_right = 314.0
+offset_bottom = 160.0
+grow_horizontal = 2
+
+[node name="JoinRequestsList" type="VBoxContainer" parent="MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="RosterScroll" type="ScrollContainer" parent="MainSplit/RightColumn/ParticipantPane"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = 162.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RosterList" type="VBoxContainer" parent="MainSplit/RightColumn/ParticipantPane/RosterScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="AdminPane" type="Panel" parent="MainSplit/RightColumn"]
+layout_mode = 2
+size_flags_vertical = 0
+custom_minimum_size = Vector2(0, 220)
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="AdminTitle" type="Label" parent="MainSplit/RightColumn/AdminPane"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 6.0
+offset_right = 300.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 15
+text = "🔒 管理员 / 私聊"
+
+[node name="AdminContent" type="VBoxContainer" parent="MainSplit/RightColumn/AdminPane"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 32.0
+offset_right = 310.0
+offset_bottom = 210.0
+theme_override_constants/separation = 6
+
+[node name="AdminInfoLabel" type="Label" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "管理员通道"
+modulate = Color(0.7, 0.85, 1.0, 1.0)
+
+[node name="DMCounterpartLabel" type="Label" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "（未开启私聊）"
+modulate = Color(0.6, 0.7, 0.9, 1.0)
+
+[node name="AdminLogScroll" type="ScrollContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/normal_font_size = 18
-text = "作为群主，你需要处理各种群员事务，维护群组秩序。\n\n每天都会有新的事件等待你处理。\n\n点击左侧的待处理事项开始吧！"
+custom_minimum_size = Vector2(0, 80)
 
-[node name="ChoicesContainer" type="VBoxContainer" parent="MainContent"]
-layout_mode = 1
-offset_left = 20.0
-offset_top = 470.0
-offset_right = 920.0
-offset_bottom = 620.0
-theme_override_constants/separation = 12
+[node name="AdminLog" type="VBoxContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="DMInputRow" type="HBoxContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DMInput" type="LineEdit" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "私信成员..."
+theme_override_font_sizes/font_size = 12
+
+[node name="DMSendBtn" type="Button" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 12
+text = "发送"
+
+[node name="DMActionsRow" type="HBoxContainer" parent="MainSplit/RightColumn/AdminPane/AdminContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnEncourage" type="Button" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_button")
+theme_override_font_sizes/font_size = 11
+text = "💪鼓励"
+
+[node name="BtnDMClose" type="Button" parent="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "关闭私聊"
 
 [node name="NotificationPanel" type="Panel" parent="."]
 visible = false
@@ -241,20 +539,21 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = -100.0
+offset_top = -70.0
 offset_right = -10.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
+z_index = 50
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="NotificationLabel" type="Label" parent="NotificationPanel"]
 layout_mode = 1
 offset_left = 15.0
-offset_top = 10.0
+offset_top = 8.0
 offset_right = 600.0
-offset_bottom = 40.0
-theme_override_font_sizes/font_size = 16
+offset_bottom = 52.0
+theme_override_font_sizes/font_size = 15
 text = "通知..."
 
 [node name="GameOverPanel" type="Panel" parent="."]
@@ -305,4 +604,17 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 text = "重新开始"
 
 [connection signal="pressed" from="TopBar/MenuBtn" to="." method="_on_menu_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnPause" to="." method="_on_pacing_pause_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnNormal" to="." method="_on_pacing_normal_pressed"]
+[connection signal="pressed" from="TopBar/PacingBar/BtnFast" to="." method="_on_pacing_fast_pressed"]
 [connection signal="pressed" from="GameOverPanel/RestartBtn" to="." method="_on_restart_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMSendBtn" to="." method="_on_dm_send_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnEncourage" to="." method="_on_dm_encourage_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/AdminPane/AdminContent/DMActionsRow/BtnDMClose" to="." method="_on_dm_close_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnBan" to="." method="_on_btn_ban_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnKick" to="." method="_on_btn_kick_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnInvite" to="." method="_on_btn_invite_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg" to="." method="_on_btn_open_reg_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq" to="." method="_on_btn_add_join_req_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM" to="." method="_on_btn_open_dm_pressed"]
+[connection signal="pressed" from="MainSplit/LeftPane/RulesPanel/RulesAddRow/BtnAddRule" to="." method="_on_btn_add_rule_pressed"]
