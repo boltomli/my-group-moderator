@@ -40,6 +40,7 @@ extends Control
 @onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
 @onready var btn_open_dm: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM
 @onready var btn_create_vote: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnCreateVote
+@onready var btn_appoint_admin: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAppointAdmin
 @onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
 @onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
@@ -211,6 +212,10 @@ func _connect_signals() -> void:
 	ModerationManager.publicity_surge.connect(_on_publicity_surge)
 	ModerationManager.global_mute_started.connect(_on_global_mute_started)
 	ModerationManager.global_mute_ended.connect(_on_global_mute_ended)
+	# Admin system signals (M3-npc-admin)
+	ModerationManager.admin_appointed.connect(_on_admin_appointed)
+	ModerationManager.admin_revoked.connect(_on_admin_revoked)
+	ModerationManager.admin_action_taken.connect(_on_admin_action_taken)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -1335,7 +1340,9 @@ func _refresh_roster() -> void:
 		if ModerationManager.is_observer(member_id):
 			var days_left: int = ModerationManager.get_observer_remaining_days(member_id)
 			observer_suffix = " 👁[" + str(days_left) + "d]"
-		lbl.text = prefix + member.get("username", "群友") + observer_suffix
+		# Show admin badge for admin members
+		var admin_prefix: String = "🛡" if ModerationManager.is_admin(member_id) else ""
+		lbl.text = prefix + admin_prefix + member.get("username", "群友") + observer_suffix
 		row.add_child(lbl)
 
 		row.custom_minimum_size = Vector2(0, 28)
@@ -1370,6 +1377,7 @@ func _on_roster_row_selected(member_id: int) -> void:
 	else:
 		selected_roster_member_id = member_id
 	_refresh_roster()
+	_update_btn_appoint_admin_label()
 
 
 func _update_roster_selected_label() -> void:
@@ -1403,6 +1411,9 @@ func _update_moderation_buttons() -> void:
 	# Open registration is toggled; disable if already open.
 	if btn_open_reg != null:
 		btn_open_reg.disabled = ModerationManager.registration_open
+	# Appoint admin requires an active selection.
+	if btn_appoint_admin != null:
+		btn_appoint_admin.disabled = not has_selection
 
 
 # Clear or deterministically retarget selection when the selected member leaves
@@ -1809,6 +1820,58 @@ func _on_btn_confirm_vote_pressed() -> void:
 ## Cancel vote creation panel.
 func _on_btn_cancel_vote_pressed() -> void:
 	vote_create_panel.visible = false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NPC Admin system handlers (M3-npc-admin)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Handler: appoint/revoke admin for the selected roster member.
+## If the member is already admin, this revokes the admin.
+## If not admin, this appoints them.
+func _on_btn_appoint_admin_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	if ModerationManager.is_admin(selected_roster_member_id):
+		# Already admin – revoke
+		ModerationManager.revoke_admin(selected_roster_member_id)
+	else:
+		# Not admin – appoint
+		ModerationManager.appoint_admin(selected_roster_member_id)
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Update the appoint-admin button label to reflect whether the selected member
+## is currently an admin (toggles between 任命 and 撤销管理员).
+func _update_btn_appoint_admin_label() -> void:
+	if btn_appoint_admin == null:
+		return
+	if selected_roster_member_id == -1:
+		btn_appoint_admin.text = "🛡任命管理员"
+	elif ModerationManager.is_admin(selected_roster_member_id):
+		btn_appoint_admin.text = "🚫撤销管理员"
+	else:
+		btn_appoint_admin.text = "🛡任命管理员"
+
+## Signal handler: admin was appointed.
+func _on_admin_appointed(member: Dictionary) -> void:
+	_push_feed_system("🛡 " + member.get("username", "成员") + " 已被任命为管理员")
+	_show_notification(member.get("username", "成员") + " 已成为管理员")
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Signal handler: admin was revoked.
+func _on_admin_revoked(member: Dictionary) -> void:
+	var name: String = member.get("username", "成员")
+	_push_feed_system("🚫 " + name + " 的管理员权限已被撤销")
+	_show_notification(name + " 管理员权限已撤销")
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Signal handler: admin NPC performed an autonomous action.
+func _on_admin_action_taken(_admin_member: Dictionary, action_text: String) -> void:
+	_push_feed_system(action_text)
+	_refresh_roster()
+	_refresh_join_requests()
 
 ## Activate a per-counterpart DM thread without touching any other shell state.
 func _open_dm_context(member_id: int) -> void:

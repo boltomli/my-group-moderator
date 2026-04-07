@@ -407,6 +407,13 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 10
 text = "🗳投票"
 
+[node name="BtnAppointAdmin" type="Button" parent="MainSplit/RightColumn/ParticipantPane/ModerationButtons"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+theme_override_font_sizes/font_size = 10
+text = "🛡任命管理员"
+
 [node name="RegistrationStatus" type="Label" parent="MainSplit/RightColumn/ParticipantPane"]
 layout_mode = 1
 offset_left = 6.0
@@ -708,6 +715,7 @@ text = "重新开始"
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq" to="." method="_on_btn_add_join_req_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM" to="." method="_on_btn_open_dm_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnCreateVote" to="." method="_on_btn_create_vote_pressed"]
+[connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAppointAdmin" to="." method="_on_btn_appoint_admin_pressed"]
 [connection signal="pressed" from="VoteCreatePanel/VoteActionsRow/BtnConfirmVote" to="." method="_on_btn_confirm_vote_pressed"]
 [connection signal="pressed" from="VoteCreatePanel/VoteActionsRow/BtnCancelVote" to="." method="_on_btn_cancel_vote_pressed"]
 [connection signal="pressed" from="MainSplit/LeftPane/RulesPanel/RulesAddRow/BtnAddRule" to="." method="_on_btn_add_rule_pressed"]

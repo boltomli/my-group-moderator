@@ -33,6 +33,9 @@ signal moderation_action_logged(text: String)
 signal rules_changed
 signal global_mute_started(duration_days: int)
 signal global_mute_ended
+signal admin_appointed(member: Dictionary)
+signal admin_revoked(member: Dictionary)
+signal admin_action_taken(admin_member: Dictionary, action_text: String)
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
 # Each entry: { member_id, member_data, expire_day }
@@ -84,6 +87,17 @@ var global_mute_active: bool = false
 var global_mute_expire_day: int = 0
 # Extra activity decay per day during global mute (stacked on top of GameState's normal -2/day).
 const GLOBAL_MUTE_ACTIVITY_DECAY: int = 5
+
+# ── NPC Admin system (M3-npc-admin) ──────────────────────────────────────────
+# admin_members: list of members appointed as admins.
+# Each entry: { member_id: int, appointed_day: int }
+var admin_members: Array[Dictionary] = []
+
+# Admin permissions: the fixed set of actions any admin NPC may perform.
+const ADMIN_PERMISSIONS: Array = ["short_ban", "approve_request", "reject_request", "pin_message"]
+
+# Actions admins are explicitly FORBIDDEN from (enforced in autonomous logic).
+const ADMIN_FORBIDDEN_ACTIONS: Array = ["kick_permanent", "modify_rules", "demote_admin"]
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -554,6 +568,182 @@ func check_global_mute_expiry() -> void:
 		moderation_action_logged.emit("🔊 全员禁言已解除，群聊恢复正常")
 
 # ─────────────────────────────────────────────────────────────────────────────
+# NPC Admin system (M3-npc-admin)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Appoint an NPC member as admin.
+## Returns true if appointed, false if member not found or already admin.
+func appoint_admin(member_id: int) -> bool:
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return false
+	# Already an admin?
+	if is_admin(member_id):
+		return false
+	admin_members.append({
+		"member_id": member_id,
+		"appointed_day": GameState.current_day
+	})
+	admin_appointed.emit(member)
+	moderation_action_logged.emit(
+		"🛡 " + member.get("username", "成员") + " 已被任命为管理员"
+	)
+	return true
+
+## Revoke admin status from an NPC member.
+## Returns true if revoked, false if not an admin.
+func revoke_admin(member_id: int) -> bool:
+	for i in range(admin_members.size()):
+		if admin_members[i]["member_id"] == member_id:
+			admin_members.remove_at(i)
+			var member: Dictionary = MemberGenerator.get_member(member_id)
+			admin_revoked.emit(member if not member.is_empty() else {"id": member_id})
+			var username: String = member.get("username", "成员") if not member.is_empty() else "成员"
+			moderation_action_logged.emit(
+				"🚫 " + username + " 的管理员权限已被撤销"
+			)
+			return true
+	return false
+
+## Returns true if the given member is currently an admin.
+func is_admin(member_id: int) -> bool:
+	for entry in admin_members:
+		if entry["member_id"] == member_id:
+			return true
+	return false
+
+## Returns the fixed admin permissions array.
+func get_admin_permissions() -> Array:
+	return ADMIN_PERMISSIONS.duplicate()
+
+## Autonomous admin NPC actions – called each day from on_day_advanced().
+## Each admin NPC has a personality-based probability to execute one allowed action.
+## Results are logged with 🛡 [管理员:name] prefix.
+func _process_admin_autonomous_actions() -> void:
+	# Snapshot current admin list to avoid mutation-during-iteration issues.
+	var current_admins: Array[Dictionary] = []
+	for entry in admin_members:
+		current_admins.append(entry.duplicate())
+
+	for entry in current_admins:
+		var admin_id: int = entry["member_id"]
+		var admin_member: Dictionary = MemberGenerator.get_member(admin_id)
+		if admin_member.is_empty():
+			continue  # Admin may have left
+
+		var personality: String = admin_member.get("personality", "helpful")
+		var admin_name: String = admin_member.get("username", "管理员")
+
+		# Decide if this admin acts today (probability by personality).
+		var act_prob: float = _admin_act_probability(personality)
+		if randf() >= act_prob:
+			continue  # This admin is idle today
+
+		# Select an action based on personality preference.
+		var action: String = _admin_select_action(personality)
+
+		# Execute and log with admin-origin marker.
+		var action_text: String = ""
+		match action:
+			"short_ban":
+				# Pick a random non-admin active member to ban for 1 day.
+				var target: Dictionary = _pick_non_admin_member(admin_id)
+				if not target.is_empty():
+					var target_id: int = target.get("id", -1)
+					var target_name: String = target.get("username", "成员")
+					apply_temp_ban(target_id, 1)
+					action_text = "🛡 [管理员:" + admin_name + "] 封禁了" + target_name + "（1天）"
+			"approve_request":
+				# Approve the first pending join request if any exist.
+				if not join_requests.is_empty():
+					var req: Dictionary = join_requests[0]
+					var req_id: String = req.get("request_id", "")
+					var applicant: Dictionary = req.get("applicant", {})
+					approve_join_request(req_id)
+					action_text = "🛡 [管理员:" + admin_name + "] 批准了" + applicant.get("username", "申请人") + "的加入申请"
+			"reject_request":
+				# Reject (remove from queue) the first pending join request if any.
+				if not join_requests.is_empty():
+					var req: Dictionary = join_requests[0]
+					var applicant: Dictionary = req.get("applicant", {})
+					join_requests.remove_at(0)
+					action_text = "🛡 [管理员:" + admin_name + "] 拒绝了" + applicant.get("username", "申请人") + "的加入申请"
+			"pin_message":
+				# Simulate pinning a message (no active feed coupling needed in manager).
+				action_text = "🛡 [管理员:" + admin_name + "] 置顶了一条消息"
+
+		if action_text != "":
+			moderation_action_logged.emit(action_text)
+			admin_action_taken.emit(admin_member, action_text)
+
+## Probability that an admin acts autonomously on a given day, by personality.
+func _admin_act_probability(personality: String) -> float:
+	match personality:
+		"helpful":     return 0.40   # Actively manages
+		"supportive":  return 0.35
+		"disruptive":  return 0.45   # More eager to ban
+		"controversial": return 0.30
+		"influencer":  return 0.25
+		"lurker":      return 0.10   # Rarely acts
+		_:             return 0.25
+
+## Choose an admin action based on personality preference.
+func _admin_select_action(personality: String) -> String:
+	var r: float = randf()
+	match personality:
+		"helpful", "supportive":
+			# Prefer approving requests
+			if r < 0.50:
+				return "approve_request"
+			elif r < 0.70:
+				return "pin_message"
+			elif r < 0.85:
+				return "reject_request"
+			else:
+				return "short_ban"
+		"disruptive":
+			# Prefer banning
+			if r < 0.50:
+				return "short_ban"
+			elif r < 0.70:
+				return "reject_request"
+			elif r < 0.85:
+				return "approve_request"
+			else:
+				return "pin_message"
+		"controversial":
+			# Mixed behavior
+			if r < 0.35:
+				return "short_ban"
+			elif r < 0.60:
+				return "reject_request"
+			elif r < 0.80:
+				return "approve_request"
+			else:
+				return "pin_message"
+		_:
+			# Default: equal distribution
+			if r < 0.25:
+				return "short_ban"
+			elif r < 0.50:
+				return "approve_request"
+			elif r < 0.75:
+				return "reject_request"
+			else:
+				return "pin_message"
+
+## Pick a random active member who is not the given admin_id and not an admin.
+func _pick_non_admin_member(exclude_admin_id: int) -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	for m in MemberGenerator.members:
+		var mid: int = m.get("id", -1)
+		if mid != exclude_admin_id and not is_admin(mid):
+			candidates.append(m)
+	if candidates.is_empty():
+		return {}
+	return candidates[randi() % candidates.size()]
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day-advance hooks (called by Game.gd after GameState.day_advanced)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -563,6 +753,7 @@ func on_day_advanced() -> void:
 	check_registration_expiry()
 	check_observer_promotions()
 	check_global_mute_expiry()
+	_process_admin_autonomous_actions()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Persistence
@@ -578,6 +769,10 @@ func get_save_data() -> Dictionary:
 	var observers_list: Array = []
 	for obs in observer_members:
 		observers_list.append(obs.duplicate())
+	# Serialize admin_members
+	var admins_list: Array = []
+	for a in admin_members:
+		admins_list.append(a.duplicate())
 	return {
 		"active_bans": active_bans.duplicate(true),
 		"kick_log": kick_log.duplicate(true),
@@ -591,7 +786,8 @@ func get_save_data() -> Dictionary:
 		"observer_members": observers_list,
 		"surge_pending_count": surge_pending_count,
 		"global_mute_active": global_mute_active,
-		"global_mute_expire_day": global_mute_expire_day
+		"global_mute_expire_day": global_mute_expire_day,
+		"admin_members": admins_list
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -646,6 +842,14 @@ func load_save_data(data: Dictionary) -> void:
 	global_mute_active = data.get("global_mute_active", false)
 	global_mute_expire_day = data.get("global_mute_expire_day", 0)
 
+	# Restore admin members (safe default: empty list for legacy saves).
+	admin_members.clear()
+	for a in data.get("admin_members", []):
+		admin_members.append({
+			"member_id": int(a.get("member_id", -1)),
+			"appointed_day": int(a.get("appointed_day", 0))
+		})
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -663,3 +867,5 @@ func reset() -> void:
 	# Reset global mute state
 	global_mute_active = false
 	global_mute_expire_day = 0
+	# Reset admin state
+	admin_members.clear()

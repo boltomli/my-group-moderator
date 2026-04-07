@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://adminverifier01"]
+
+[ext_resource type="Script" path="res://scripts/AdminVerifier.gd" id="1_adm"]
+
+[node name="AdminVerifier" type="Node"]
+script = ExtResource("1_adm")
