@@ -32,6 +32,7 @@ SaveManager="*res://scripts/SaveManager.gd"
 UnlockManager="*res://scripts/UnlockManager.gd"
 AudioManager="*res://scripts/AudioManager.gd"
 ContentProvider="*res://scripts/ContentProvider.gd"
+VoteManager="*res://scripts/VoteManager.gd"
 
 [display]
 

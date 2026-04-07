@@ -39,6 +39,7 @@ extends Control
 @onready var btn_open_reg: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg
 @onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
 @onready var btn_open_dm: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM
+@onready var btn_create_vote: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnCreateVote
 @onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
 @onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
@@ -51,6 +52,11 @@ extends Control
 @onready var game_over_panel: Panel = $GameOverPanel
 @onready var notification_panel: Panel = $NotificationPanel
 @onready var notification_label: Label = $NotificationPanel/NotificationLabel
+
+# ── Vote creation panel ───────────────────────────────────────────────────────
+@onready var vote_create_panel: Panel = $VoteCreatePanel
+@onready var vote_topic_input: LineEdit = $VoteCreatePanel/VoteTopicInput
+@onready var vote_status_label: Label = $VoteCreatePanel/VoteStatusLabel
 
 # ── Feed state ────────────────────────────────────────────────────────────────
 # feed_items: Array[Dictionary] – chronological chat entries shown in the feed.
@@ -250,6 +256,9 @@ func _on_pacing_changed(_mode: String) -> void:
 func _on_day_advanced(new_day: int) -> void:
 	# Process timed moderation state for the new day (bans, registration expiry).
 	ModerationManager.on_day_advanced()
+	# Process vote expirations for the new day (M3-vote-system).
+	if VoteManager.has_method("on_day_advanced"):
+		VoteManager.on_day_advanced()
 	# Apply extra activity decay during global mute (M2-MUT-003).
 	# This stacks on top of GameState's normal -2/day passive decay.
 	if ModerationManager.is_global_mute_active():
@@ -1172,6 +1181,18 @@ func _dispatch_action(action: Dictionary, event_data: Dictionary) -> void:
 			if ModerationManager.has_method("apply_global_mute"):
 				ModerationManager.apply_global_mute(duration)
 
+		"trigger_vote":
+			# trigger_vote action — dispatch to VoteManager to create a vote (M3-VOT-002).
+			# action fields: topic (String), options (Array), result_action (Dictionary, optional)
+			if VoteManager.has_method("create_vote"):
+				var vote_topic: String = action.get("topic", "群内投票")
+				var vote_options: Array = action.get("options", ["赞成", "反对", "弃权"])
+				var vote_result_action: Dictionary = action.get("result_action", {})
+				var new_vote: Dictionary = VoteManager.create_vote(vote_topic, vote_options, vote_result_action)
+				_push_admin_log("🗳 发起投票：" + vote_topic + " (ID: " + new_vote.get("vote_id", "?") + ")")
+				# Notify feed about the vote being created
+				_push_feed_system("📊 新投票已创建：" + vote_topic)
+
 		_:
 			# Unknown action type: log and ignore (forward-compatible).
 			_push_admin_log("⚠ 未知管理动作类型: " + action_type)
@@ -1734,6 +1755,60 @@ func _on_btn_open_dm_pressed() -> void:
 	if selected_roster_member_id == -1:
 		return
 	_open_dm_context(selected_roster_member_id)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Vote creation panel (M3-vote-system)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Open the vote creation panel so the player can initiate a group vote.
+func _on_btn_create_vote_pressed() -> void:
+	vote_topic_input.text = ""
+	vote_status_label.text = ""
+	vote_create_panel.visible = true
+
+## Confirm vote creation: create a vote via VoteManager with default options.
+func _on_btn_confirm_vote_pressed() -> void:
+	var topic: String = vote_topic_input.text.strip_edges()
+	if topic.is_empty():
+		vote_status_label.text = "⚠ 请输入投票主题"
+		return
+
+	var options: Array = ["赞成", "反对", "弃权"]
+	var new_vote: Dictionary = VoteManager.create_vote(topic, options, {})
+
+	vote_status_label.text = "✅ 投票已发起！共 " + str(new_vote["votes"].size()) + " 位成员参与"
+
+	_push_feed_system("📊 新投票：" + topic)
+	_push_admin_log("🗳 玩家发起投票：" + topic + "（ID: " + new_vote.get("vote_id", "?") + "）")
+
+	# Auto-close and tally after a moment (instant for now; could be delayed)
+	# For the UI flow, close the panel and let the admin log show the result.
+	await get_tree().process_frame
+	vote_create_panel.visible = false
+
+	# Immediately tally and close the vote to show result in admin log.
+	var tally: Dictionary = VoteManager.tally_vote(new_vote["vote_id"])
+	var tally_text: String = (
+		"投票结果 [" + topic + "]: 赞成=" + str(tally["agree"])
+		+ " 反对=" + str(tally["disagree"])
+		+ " 弃权=" + str(tally["abstain"])
+	)
+	_push_admin_log(tally_text)
+
+	VoteManager.close_vote(new_vote["vote_id"])
+	var closed: Dictionary = {}
+	for v in VoteManager.closed_votes:
+		if v["vote_id"] == new_vote["vote_id"]:
+			closed = v
+			break
+	if not closed.is_empty():
+		var result_text: String = "✅ 投票通过" if closed["status"] == "passed" else "❌ 投票未通过"
+		_push_feed_system(result_text + "：" + topic)
+		_push_admin_log(result_text + "（" + topic + "）")
+
+## Cancel vote creation panel.
+func _on_btn_cancel_vote_pressed() -> void:
+	vote_create_panel.visible = false
 
 ## Activate a per-counterpart DM thread without touching any other shell state.
 func _open_dm_context(member_id: int) -> void:
