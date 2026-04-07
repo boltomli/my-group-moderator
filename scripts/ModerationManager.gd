@@ -123,6 +123,9 @@ var _admin_log_entry_id_counter: int = 0
 # Each entry: { entry_id: String, admin_name: String, action_type: String,
 #               target_member_id: int, override_day: int, override_text: String }
 var override_log: Array[Dictionary] = []
+# _admin_pin_registry: maps admin log entry_id → pin_id for "pin_message" admin actions.
+# Allows override_admin_action("pin_message") to unpin the SPECIFIC pin tied to this entry.
+var _admin_pin_registry: Dictionary = {}  # entry_id (String) → pin_id (String)
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -236,17 +239,21 @@ func check_ban_expirations() -> void:
 		)
 
 ## Returns remaining ban days for a member, or -1 if not banned.
+## For permanent bans, returns 9999 (a large sentinel distinct from -1 = "not banned").
 func get_ban_remaining_days(member_id: int) -> int:
 	for ban in active_bans:
 		if ban["member_id"] == member_id:
+			if ban.get("permanent", false):
+				return 9999  # Permanent ban: large distinct value, not -1 (which means "not banned")
 			return ban["expire_day"] - GameState.current_day
 	return -1
 
 ## Returns true if the given member_id is currently banned.
+## Handles both timed bans (expire_day > 0) and permanent bans (permanent=true).
 func is_banned(member_id: int) -> bool:
 	for ban in active_bans:
 		if ban["member_id"] == member_id:
-			return true
+			return true  # Both permanent and timed bans are "banned"
 	return false
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -710,6 +717,7 @@ func _process_admin_autonomous_actions() -> void:
 		# Execute and log with admin-origin marker.
 		var action_text: String = ""
 		var affected_member_id: int = -1
+		var metadata: Dictionary = {}  # Extra metadata for post-action registration (e.g., pin_id)
 		match action:
 			"short_ban":
 				# Pick a random non-admin active member to ban for 1 day.
@@ -736,20 +744,42 @@ func _process_admin_autonomous_actions() -> void:
 					affected_member_id = applicant.get("id", -1)
 					join_requests.remove_at(0)
 					action_text = "🛡 [管理员:" + admin_name + "] 拒绝了" + applicant.get("username", "申请人") + "的加入申请"
+					# Store rejected applicant data for override support (issue #8).
+					# Will be stored in _admin_pin_registry under the entry_id (using "rejected_applicant" key).
+					metadata["rejected_applicant"] = applicant.duplicate(true)
 			"pin_message":
 				# Pin a synthetic feed message representing an admin announcement.
+				# Include _pin_id_counter (pre-incremented by pin_message()) and timestamp
+				# to ensure unique source_feed_id values, avoiding collisions when the same
+				# admin pins multiple times in the same day.
 				var pin_text: String = "📢 管理员公告（来自" + admin_name + "）"
-				var fake_feed_id: String = "admin_pin_day" + str(GameState.current_day) + "_" + str(admin_id)
-				pin_message(fake_feed_id, admin_name, pin_text)
+				# Use a temporary counter preview: _pin_id_counter+1 since pin_message increments it.
+				var next_pin_seq: int = _pin_id_counter + 1
+				var unique_feed_id: String = "admin_pin_day" + str(GameState.current_day) + "_adm" + str(admin_id) + "_pin" + str(next_pin_seq)
+				pin_message(unique_feed_id, admin_name, pin_text)
+				# Capture the pin_id that was just assigned (_pin_id_counter was incremented inside pin_message).
+				var resulting_pin_id: String = "pin_" + str(_pin_id_counter)
+				affected_member_id = -1
 				action_text = "🛡 [管理员:" + admin_name + "] 置顶了一条消息"
+				# Store temporarily; will be registered in _admin_pin_registry after entry_id is known.
+				# Use a sentinel in metadata to pass pin_id forward.
+				metadata["pin_id"] = resulting_pin_id
 
 		if action_text != "":
 			# Generate a unique entry ID for override support.
 			_admin_log_entry_id_counter += 1
 			var entry_id: String = "adm_entry_" + str(_admin_log_entry_id_counter)
-			moderation_action_logged.emit(action_text)
-			admin_action_taken.emit(admin_member, action_text)
+			# If this was a pin_message action, register the pin_id for targeted override.
+			if metadata.get("pin_id", "") != "":
+				_admin_pin_registry[entry_id] = metadata["pin_id"]
+			# If this was a reject_request action, store rejected applicant data for override.
+			if not metadata.get("rejected_applicant", {}).is_empty():
+				_admin_pin_registry[entry_id + "_rejected"] = metadata["rejected_applicant"].duplicate(true)
+			# Emit admin_action_taken_with_meta BEFORE moderation_action_logged
+			# so Game.gd can attach admin-origin metadata before the log entry is rendered.
 			admin_action_taken_with_meta.emit(admin_member, action_text, action, affected_member_id, entry_id)
+			admin_action_taken.emit(admin_member, action_text)
+			moderation_action_logged.emit(action_text)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pinned messages (M3-pin-messages)
@@ -934,21 +964,51 @@ func override_admin_action(action_type: String, target_member_id: int, admin_nam
 
 		"reject_request":
 			# Reverse a rejection: the admin refused someone; owner admits them directly.
-			# Since the rejected applicant's data isn't stored, generate a new member.
-			var new_member: Dictionary = MemberGenerator.add_member()
-			GameState.member_count = MemberGenerator.get_member_count()
-			GameState.stats_changed.emit()
-			override_text = "👑 [群主] 撤销了 " + admin_name + " 的拒绝决定，已直接入群（新成员: " + new_member.get("username", "新人") + "）"
+			# Look up the original rejected applicant from _admin_pin_registry (stored during the rejection).
+			var rejected_key: String = entry_id + "_rejected"
+			var original_applicant: Dictionary = _admin_pin_registry.get(rejected_key, {})
+			if not original_applicant.is_empty():
+				# Re-admit the original rejected applicant directly.
+				var applicant_name: String = original_applicant.get("username", "申请人")
+				var applicant_id: int = original_applicant.get("id", -1)
+				# Add to roster only if not already present.
+				if MemberGenerator.get_member(applicant_id).is_empty():
+					MemberGenerator.members.append(original_applicant)
+					if applicant_id not in MemberGenerator._member_id_pool:
+						MemberGenerator._member_id_pool.append(applicant_id)
+					MemberGenerator.next_member_id = max(
+						MemberGenerator.next_member_id,
+						applicant_id + 1
+					)
+					MemberGenerator.member_joined.emit(original_applicant)
+				GameState.member_count = MemberGenerator.get_member_count()
+				GameState.stats_changed.emit()
+				override_text = "👑 [群主] 撤销了 " + admin_name + " 的拒绝决定，已将 " + applicant_name + " 直接加入群组"
+			else:
+				# Fallback: no stored applicant data, generate a new member.
+				var new_member: Dictionary = MemberGenerator.add_member()
+				GameState.member_count = MemberGenerator.get_member_count()
+				GameState.stats_changed.emit()
+				override_text = "👑 [群主] 撤销了 " + admin_name + " 的拒绝决定，已直接入群（新成员: " + new_member.get("username", "新人") + "）"
 
 		"pin_message":
-			# Reverse a pin: unpin the most recently added pin (admin-origin).
-			# Find the last pin that was pinned by the admin.
+			# Reverse a pin: unpin the SPECIFIC pin tied to this log entry.
+			# Look up the pin_id that was stored when the admin performed the pin action.
+			var specific_pin_id: String = _admin_pin_registry.get(entry_id, "")
 			var found_pin_id: String = ""
-			for i in range(pinned_messages.size() - 1, -1, -1):
-				var p: Dictionary = pinned_messages[i]
-				if p.get("pinned_by", "") == admin_name:
-					found_pin_id = p.get("pin_id", "")
-					break
+			if specific_pin_id != "":
+				# Verify the specific pin still exists before unpinning.
+				for p in pinned_messages:
+					if p.get("pin_id", "") == specific_pin_id:
+						found_pin_id = specific_pin_id
+						break
+			if found_pin_id.is_empty():
+				# Fallback: find the last pin by this admin (for backwards compatibility).
+				for i in range(pinned_messages.size() - 1, -1, -1):
+					var p: Dictionary = pinned_messages[i]
+					if p.get("pinned_by", "") == admin_name:
+						found_pin_id = p.get("pin_id", "")
+						break
 			if found_pin_id.is_empty():
 				return false
 			unpin_message(found_pin_id)
@@ -1028,7 +1088,10 @@ func get_save_data() -> Dictionary:
 		"pinned_messages": pins_list,
 		"pin_id_counter": _pin_id_counter,
 		"override_log": override_log.duplicate(true),
-		"admin_log_entry_id_counter": _admin_log_entry_id_counter
+		"admin_log_entry_id_counter": _admin_log_entry_id_counter,
+		# explicit permanent_bans field: subset of active_bans where permanent==true.
+		# Kept as a separate key per contract requirement (M3-PST-002).
+		"permanent_bans": active_bans.filter(func(b): return b.get("permanent", false)).duplicate(true)
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -1141,3 +1204,4 @@ func reset() -> void:
 	# Reset override state
 	override_log.clear()
 	_admin_log_entry_id_counter = 0
+	_admin_pin_registry.clear()

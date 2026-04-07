@@ -500,6 +500,25 @@ func _suite_pst001_permanent_ban_round_trip() -> void:
 	else:
 		print("  PASS M3-PST-002g: 'active_bans' key present in save data")
 
+	# Verify explicit permanent_bans field exists and contains only permanent bans (issue #10, #11)
+	if not save_data.has("permanent_bans"):
+		failures.append("M3-PST-002 (ban-duration): get_save_data() missing 'permanent_bans' key")
+	elif not save_data["permanent_bans"] is Array:
+		failures.append("M3-PST-002 (ban-duration): 'permanent_bans' is not an Array")
+	else:
+		var perm_bans_list: Array = save_data["permanent_bans"]
+		# Should have exactly 1 permanent ban
+		if perm_bans_list.size() != 1:
+			failures.append("M3-PST-002 (ban-duration): permanent_bans count=%d (expected 1)" % perm_bans_list.size())
+		else:
+			var pb: Dictionary = perm_bans_list[0]
+			if pb.get("member_id", -1) != perm_id:
+				failures.append("M3-PST-002 (ban-duration): permanent_bans[0].member_id=%d (expected %d)" % [pb.get("member_id", -1), perm_id])
+			elif not pb.get("permanent", false):
+				failures.append("M3-PST-002 (ban-duration): permanent_bans[0].permanent != true")
+			else:
+				print("  PASS M3-PST-002g2: 'permanent_bans' field present with correct member and permanent=true")
+
 	var saved_bans: Array = save_data.get("active_bans", [])
 	if saved_bans.size() != 2:
 		failures.append("M3-PST-001 (ban-duration): saved active_bans count=%d (expected 2)" % saved_bans.size())
@@ -673,7 +692,7 @@ func _suite_pst002_full_savemanager_round_trip() -> void:
 				failures.append("M3-PST-002 (full): JSON missing 'moderation_state' key")
 			else:
 				var ms: Dictionary = saved["moderation_state"]
-				for k in ["admin_members", "pinned_messages", "pin_id_counter", "override_log", "admin_log_entry_id_counter"]:
+				for k in ["admin_members", "pinned_messages", "pin_id_counter", "override_log", "admin_log_entry_id_counter", "permanent_bans"]:
 					if not ms.has(k):
 						failures.append("M3-PST-002 (full): moderation_state missing key '%s'" % k)
 					else:
@@ -689,6 +708,15 @@ func _suite_pst002_full_savemanager_round_trip() -> void:
 					failures.append("M3-PST-002 (full): No ban with 'permanent=true' found in saved active_bans")
 				else:
 					print("  PASS M3-PST-002j: Permanent ban 'permanent' field present in saved JSON")
+				# Verify explicit permanent_bans field round-trips correctly (issue #10, #11)
+				var pb_arr: Array = ms.get("permanent_bans", [])
+				if pb_arr.is_empty():
+					failures.append("M3-PST-002 (full): 'permanent_bans' field is empty (expected 1 entry)")
+				else:
+					if not pb_arr[0].get("permanent", false):
+						failures.append("M3-PST-002 (full): permanent_bans[0].permanent != true")
+					else:
+						print("  PASS M3-PST-002j2: explicit 'permanent_bans' field round-trips correctly")
 
 	# Corrupt in-memory state
 	VoteManager.reset()

@@ -147,6 +147,7 @@ func close_vote(vote_id: String) -> void:
 	vote_closed.emit(vote)
 
 ## Check for votes that have reached their expire_day and auto-close them.
+## Delegates to close_vote() so tally and outcome determination are always performed.
 ## Called by Game.gd on day advance.
 func check_vote_expirations() -> void:
 	var expired_ids: Array[String] = []
@@ -155,18 +156,15 @@ func check_vote_expirations() -> void:
 			expired_ids.append(vote["vote_id"])
 
 	for vote_id in expired_ids:
-		# Mark as expired before closing so the status reads "expired" not "rejected"
-		var v: Dictionary = _get_active_vote(vote_id)
-		if not v.is_empty():
-			v["status"] = "expired"
-			# Still determine actual outcome for reporting, but label stays "expired"
-			# We just close it without dispatching the action for expired votes
-			for i in range(active_votes.size()):
-				if active_votes[i]["vote_id"] == vote_id:
-					active_votes.remove_at(i)
-					break
-			closed_votes.append(v)
-			vote_closed.emit(v)
+		# Call close_vote() to perform tally and outcome determination (passed/rejected).
+		# After close_vote(), mark the resulting closed entry as "expired" to distinguish
+		# time-expired closures from player-initiated closures.
+		close_vote(vote_id)
+		# Find the entry we just closed and mark it expired.
+		for i in range(closed_votes.size() - 1, -1, -1):
+			if closed_votes[i]["vote_id"] == vote_id:
+				closed_votes[i]["expired"] = true
+				break
 
 ## Get a currently active vote by ID.  Returns empty dict if not found.
 func get_active_vote(vote_id: String) -> Dictionary:

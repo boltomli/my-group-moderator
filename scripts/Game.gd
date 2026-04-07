@@ -151,6 +151,13 @@ var _pre_overlay_pacing: String = ""
 # Persisted in shell_state so the load path knows to apply the correction.
 var _saved_during_overlay: bool = false
 
+# ── Pending admin log entry metadata ─────────────────────────────────────────
+# When an admin NPC autonomous action fires, admin_action_taken_with_meta
+# is emitted AFTER moderation_action_logged. To attach admin-origin metadata
+# BEFORE rendering the log entry, we use a pending-metadata slot.
+# When non-empty, the NEXT call to _push_admin_log will attach this metadata.
+var _pending_admin_log_meta: Dictionary = {}
+
 # ── Rule edit state ───────────────────────────────────────────────────────────
 # When editing an existing rule, this holds the rule_id being edited so that
 # the add-rule handler can call edit_rule() instead of add_rule().
@@ -227,6 +234,9 @@ func _connect_signals() -> void:
 	# Pin message signals (M3-pin-messages)
 	ModerationManager.message_pinned.connect(_on_message_pinned)
 	ModerationManager.message_unpinned.connect(_on_message_unpinned)
+	# Vote signals (M3-vote-system)
+	if VoteManager.has_signal("vote_closed"):
+		VoteManager.vote_closed.connect(_on_vote_closed)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -1850,6 +1860,8 @@ func _on_btn_create_vote_pressed() -> void:
 	vote_create_panel.visible = true
 
 ## Confirm vote creation: create a vote via VoteManager with default options.
+## The vote stays active; NPC members have already voted in create_vote().
+## The vote will auto-close after expire_day via check_vote_expirations() on day advance.
 func _on_btn_confirm_vote_pressed() -> void:
 	var topic: String = vote_topic_input.text.strip_edges()
 	if topic.is_empty():
@@ -1859,35 +1871,16 @@ func _on_btn_confirm_vote_pressed() -> void:
 	var options: Array = ["赞成", "反对", "弃权"]
 	var new_vote: Dictionary = VoteManager.create_vote(topic, options, {})
 
-	vote_status_label.text = "✅ 投票已发起！共 " + str(new_vote["votes"].size()) + " 位成员参与"
+	vote_status_label.text = "✅ 投��已发起！共 " + str(new_vote["votes"].size()) + " 位成员参与"
 
 	_push_feed_system("📊 新投票：" + topic)
-	_push_admin_log("🗳 玩家发起投票：" + topic + "（ID: " + new_vote.get("vote_id", "?") + "）")
+	_push_admin_log("🗳 玩家发起投票：" + topic + "（ID: " + new_vote.get("vote_id", "?") + "）（将在 " + str(VoteManager.DEFAULT_EXPIRE_DAYS) + " 天后自动结算）")
 
-	# Auto-close and tally after a moment (instant for now; could be delayed)
-	# For the UI flow, close the panel and let the admin log show the result.
+	# Vote stays active; do NOT close immediately.
+	# NPC votes were collected in create_vote(). The vote will expire via
+	# VoteManager.check_vote_expirations() called each day in on_day_advanced().
 	await get_tree().process_frame
 	vote_create_panel.visible = false
-
-	# Immediately tally and close the vote to show result in admin log.
-	var tally: Dictionary = VoteManager.tally_vote(new_vote["vote_id"])
-	var tally_text: String = (
-		"投票结果 [" + topic + "]: 赞成=" + str(tally["agree"])
-		+ " 反对=" + str(tally["disagree"])
-		+ " 弃权=" + str(tally["abstain"])
-	)
-	_push_admin_log(tally_text)
-
-	VoteManager.close_vote(new_vote["vote_id"])
-	var closed: Dictionary = {}
-	for v in VoteManager.closed_votes:
-		if v["vote_id"] == new_vote["vote_id"]:
-			closed = v
-			break
-	if not closed.is_empty():
-		var result_text: String = "✅ 投票通过" if closed["status"] == "passed" else "❌ 投票未通过"
-		_push_feed_system(result_text + "：" + topic)
-		_push_admin_log(result_text + "（" + topic + "）")
 
 ## Cancel vote creation panel.
 func _on_btn_cancel_vote_pressed() -> void:
@@ -2210,12 +2203,28 @@ func _close_dm_if_counterpart_left(member_id: int) -> void:
 ## When no DM thread is open, the entry is immediately rendered in admin_log.
 ## When a DM thread is open, the entry queues in _admin_log_entries and
 ## becomes visible in admin_log once the DM is closed (background preservation).
-func _push_admin_log(text: String) -> void:
+## Optional admin_meta: if provided, entry is tagged as admin-origin before rendering.
+func _push_admin_log(text: String, admin_meta: Dictionary = {}) -> void:
 	# Always append to the shared admin history buffer (never drop).
 	var entry: Dictionary = {
 		"text": text,
 		"day": GameState.current_day
 	}
+	# If admin_meta provided explicitly, attach before rendering.
+	var meta: Dictionary = admin_meta
+	# If no explicit meta, check the pending slot (set by _on_admin_action_taken_with_meta).
+	if meta.is_empty() and not _pending_admin_log_meta.is_empty():
+		# Only consume pending meta if the text matches the expected admin action text.
+		if _pending_admin_log_meta.get("action_text", "") == text:
+			meta = _pending_admin_log_meta.duplicate()
+			_pending_admin_log_meta.clear()
+	# Attach admin-origin metadata BEFORE rendering.
+	if not meta.is_empty():
+		entry["admin_origin"] = true
+		entry["ovr_action_type"] = meta.get("action_type", "")
+		entry["ovr_target_member_id"] = meta.get("target_member_id", -1)
+		entry["ovr_admin_name"] = meta.get("admin_name", "")
+		entry["ovr_entry_id"] = meta.get("entry_id", "")
 	_admin_log_entries.append(entry)
 	# Trim oldest entries if the buffer exceeds the cap.
 	while _admin_log_entries.size() > ADMIN_LOG_MAX_ENTRIES:
@@ -2283,25 +2292,18 @@ func _on_override_btn_pressed(entry: Dictionary) -> void:
 		_show_notification("无法撤销：操作已不适用")
 
 ## Signal handler: admin NPC action with full metadata (M3-override).
-## Tags the most recently added admin log entry with admin-origin metadata
-## so that _refresh_dm_pane can render the "撤销" button for it.
+## Sets pending admin log metadata so that when moderation_action_logged fires
+## immediately after, _push_admin_log attaches admin-origin metadata BEFORE rendering.
 func _on_admin_action_taken_with_meta(admin_member: Dictionary, action_text: String, action_type: String, target_member_id: int, entry_id: String) -> void:
 	var admin_name: String = admin_member.get("username", "管理员")
-	# Find the entry that was just added by _push_admin_log (via moderation_action_logged).
-	# It will be the last entry in _admin_log_entries that matches the text.
-	for i in range(_admin_log_entries.size() - 1, -1, -1):
-		var e: Dictionary = _admin_log_entries[i]
-		if e.get("text", "") == action_text and not e.get("admin_origin", false):
-			# Tag this entry as admin-origin with override metadata.
-			_admin_log_entries[i]["admin_origin"] = true
-			_admin_log_entries[i]["ovr_action_type"] = action_type
-			_admin_log_entries[i]["ovr_target_member_id"] = target_member_id
-			_admin_log_entries[i]["ovr_admin_name"] = admin_name
-			_admin_log_entries[i]["ovr_entry_id"] = entry_id
-			break
-	# Rebuild the admin log display to show the "撤销" button on this entry.
-	if dm_active_member_id == -1:
-		_rebuild_admin_log_display()
+	# Set pending metadata – will be consumed by the next _push_admin_log call.
+	_pending_admin_log_meta = {
+		"action_type": action_type,
+		"target_member_id": target_member_id,
+		"admin_name": admin_name,
+		"entry_id": entry_id,
+		"action_text": action_text
+	}
 
 ## Signal handler: player override applied (M3-override).
 ## The override text is already logged via moderation_action_logged.
@@ -2309,6 +2311,39 @@ func _on_admin_action_overridden(override_text: String) -> void:
 	# Refresh roster and pinned panel since override may have changed them.
 	_refresh_roster()
 	_refresh_pinned_panel()
+
+## Signal handler: a vote was closed (M3-vote-system).
+## Shows tally and outcome in the admin log and feed.
+func _on_vote_closed(vote: Dictionary) -> void:
+	var topic: String = vote.get("topic", "?")
+	var vote_id: String = vote.get("vote_id", "?")
+	var status: String = vote.get("status", "?")
+	# Count votes
+	var agree_count: int = 0
+	var disagree_count: int = 0
+	var abstain_count: int = 0
+	var votes_dict: Dictionary = vote.get("votes", {})
+	for k in votes_dict:
+		var idx: int = votes_dict[k]
+		if idx == VoteManager.OPTION_AGREE:
+			agree_count += 1
+		elif idx == VoteManager.OPTION_DISAGREE:
+			disagree_count += 1
+		else:
+			abstain_count += 1
+	var tally_text: String = (
+		"投票结果 [" + topic + "]: 赞成=" + str(agree_count)
+		+ " 反对=" + str(disagree_count)
+		+ " 弃权=" + str(abstain_count)
+	)
+	_push_admin_log(tally_text)
+	var result_text: String
+	if status == "passed":
+		result_text = "✅ 投票通过"
+	else:
+		result_text = "❌ 投票未通过"
+	_push_feed_system(result_text + "：" + topic)
+	_push_admin_log(result_text + "（" + topic + "）")
 
 ## Rebuild the entire admin log display from _admin_log_entries.
 ## Called when an entry needs updating (e.g., admin-origin tag added).

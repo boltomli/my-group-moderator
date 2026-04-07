@@ -58,6 +58,10 @@ func _run_verification() -> void:
 	print("\n-- Test 6: VOT-006 – Failed vote gets 'rejected' status, no action executed --")
 	_test_vot_006_rejected_vote(failures)
 
+	# ── Test 7: Vote expiration calls close_vote (tallies + determines outcome) ───
+	print("\n-- Test 7: check_vote_expirations() tallies and determines outcome (not just marks expired) --")
+	_test_vote_expiration_closes_and_tallies(failures)
+
 	_report(failures)
 
 
@@ -587,6 +591,97 @@ func _test_vot_006_rejected_vote(failures: Array[String]) -> void:
 		failures.append("M3-VOT-006: Rule '" + rule_text + "' was added despite vote rejection")
 	else:
 		print("  PASS M3-VOT-006: Rule '" + rule_text + "' was NOT added (vote rejected)")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Test 7: Expiration calls close_vote (tallies + determines passed/rejected outcome)
+# ─────────────────────────────────────────────────────────────────────────────
+
+func _test_vote_expiration_closes_and_tallies(failures: Array[String]) -> void:
+	## Verifies issue #1 and #2: when a vote expires via check_vote_expirations(),
+	## close_vote() is called so tally and outcome are determined.
+	## The vote ends up in closed_votes with status "passed" or "rejected"
+	## (not simply "expired" without an outcome).
+
+	GameState.initialize_new_game()
+	MemberGenerator.initialize_group(10)
+	ModerationManager.reset()
+	VoteManager.reset()
+
+	var rule_text: String = "过期投票通过的新规则"
+	var rules_before: int = ModerationManager.get_rules().size()
+
+	# Create a vote where NPCs have all agree (10 members with helpful personality → ≥70% agree)
+	# Force helpful personality for all members so most votes are AGREE.
+	for m in MemberGenerator.members:
+		m["personality"] = "helpful"
+
+	var vote: Dictionary = VoteManager.create_vote(
+		"过期投票测试",
+		["赞成", "反对", "弃权"],
+		{"type": "add_rule", "text": rule_text}
+	)
+	var vote_id: String = vote.get("vote_id", "")
+
+	# Verify vote is still active at this point
+	if vote.get("status", "") != "active":
+		failures.append("VOT-EXPIRE: Vote should be 'active' immediately after creation, got: " + str(vote.get("status", "")))
+		return
+	print("  Vote is 'active' after creation: OK")
+
+	if VoteManager.active_votes.is_empty():
+		failures.append("VOT-EXPIRE: Vote should be in active_votes before expiry")
+		return
+
+	# Force expiration: advance current_day past expire_day
+	var orig_day: int = GameState.current_day
+	GameState.current_day = vote.get("expire_day", orig_day) + 1
+
+	# Call check_vote_expirations() – should delegate to close_vote() for tally/outcome
+	VoteManager.check_vote_expirations()
+
+	# Vote should now be in closed_votes (not active_votes)
+	if not VoteManager.active_votes.is_empty():
+		var still_active: bool = false
+		for v in VoteManager.active_votes:
+			if v.get("vote_id", "") == vote_id:
+				still_active = true
+				break
+		if still_active:
+			failures.append("VOT-EXPIRE: Vote still in active_votes after check_vote_expirations()")
+			return
+	print("  Vote removed from active_votes after expiry: OK")
+
+	# Verify it ended up in closed_votes
+	var expired_vote: Dictionary = {}
+	for cv in VoteManager.closed_votes:
+		if cv.get("vote_id", "") == vote_id:
+			expired_vote = cv
+			break
+	if expired_vote.is_empty():
+		failures.append("VOT-EXPIRE: Expired vote not found in closed_votes")
+		return
+	print("  Expired vote found in closed_votes: OK")
+
+	# Verify status is "passed" or "rejected" (NOT just "expired" without tally)
+	var final_status: String = expired_vote.get("status", "")
+	if final_status not in ["passed", "rejected"]:
+		failures.append("VOT-EXPIRE: Expired vote status='" + final_status + "', expected 'passed' or 'rejected' (tally determines outcome)")
+		return
+	print("  Expired vote has tallied status='" + final_status + "': OK (not just 'expired')")
+
+	# If passed, verify result_action was dispatched (add_rule should have fired)
+	if final_status == "passed":
+		var rules_after: int = ModerationManager.get_rules().size()
+		if rules_after <= rules_before:
+			failures.append("VOT-EXPIRE: Vote passed on expiry but add_rule was not called (rules: before=%d, after=%d)" % [rules_before, rules_after])
+		else:
+			print("  Expiration-passed vote dispatched result_action (add_rule): OK")
+
+	# Restore original day
+	GameState.current_day = orig_day
+
+	print("  VOT-EXPIRE: PASS – expiration calls close_vote() with full tally/outcome determination")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
