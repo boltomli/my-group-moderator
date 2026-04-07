@@ -349,7 +349,7 @@
       "turns": [
         {
           "speaker_role": "member1",
-          "text": "分享一个超火的内容给大家！这个在网上疯传，我觉得很适合我们群的氛围～"
+          "text": "分享一个超火的内容给大家！https://example.com/trending-post 这个在网上疯传，我觉得很适合我们群的氛围～"
         }
       ]
     },
@@ -412,7 +412,7 @@
       "turns": [
         {
           "speaker_role": "member1",
-          "text": "给大家分享一篇干货文章！如果觉得有用可以每天来一篇，大家喜欢的话～"
+          "text": "给大家分享一篇干货文章！https://example.com/knowledge-article 如果觉得有用可以每天来一篇，大家喜欢的话～"
         }
       ]
     },

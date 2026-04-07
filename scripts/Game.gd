@@ -537,7 +537,8 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 			"event_instance_id": instance_id,
 			"event_id": event_template_id,
 			"turn_index": i,
-			"turn_count": turns.size()
+			"turn_count": turns.size(),
+			"has_link": _text_contains_url(text)
 		}
 		if is_last_turn:
 			entry["event_data"] = event_data
@@ -613,7 +614,8 @@ func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
 		# stable instance IDs rather than shared template IDs.
 		"event_instance_id": event_data.get("instance_id", ""),
 		"turn_index": 0,
-		"turn_count": 1
+		"turn_count": 1,
+		"has_link": _text_contains_url(bubble_text)
 	}
 	feed_items.append(entry)
 	_render_feed()
@@ -891,18 +893,55 @@ func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bo
 		name_row.add_child(check)
 
 	# Message text
-	var msg_lbl: Label = Label.new()
-	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	msg_lbl.clip_text = true
-	msg_lbl.add_theme_font_size_override("font_size", 12)
-	msg_lbl.text = entry.get("text", "")
-	if is_resolved:
-		msg_lbl.modulate = Color(0.45, 0.50, 0.55, 0.70)
-	elif is_actionable:
-		msg_lbl.modulate = Color(0.88, 0.91, 0.96, 1.0)
+	var msg_text: String = entry.get("text", "")
+	var entry_has_link: bool = entry.get("has_link", false) or _text_contains_url(msg_text)
+
+	# ── Link row: icon + message (for link-type entries) ─────────────────────
+	# Link-type feed entries are visually distinct: blue text + 🔗 icon prefix.
+	# Normal entries use the standard grey/white coloring.
+	if entry_has_link:
+		# Link row container: icon + message label side-by-side
+		var link_row: HBoxContainer = HBoxContainer.new()
+		link_row.add_theme_constant_override("separation", 3)
+		link_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content_vbox.add_child(link_row)
+
+		var link_icon: Label = Label.new()
+		link_icon.name = "LinkIcon"
+		link_icon.text = "🔗"
+		link_icon.add_theme_font_size_override("font_size", 11)
+		link_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if is_resolved:
+			link_icon.modulate = Color(0.35, 0.45, 0.60, 0.70)
+		else:
+			link_icon.modulate = Color(0.30, 0.65, 1.0, 1.0)
+		link_row.add_child(link_icon)
+
+		var msg_lbl: Label = Label.new()
+		msg_lbl.name = "LinkMessageLabel"
+		msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		msg_lbl.clip_text = true
+		msg_lbl.add_theme_font_size_override("font_size", 12)
+		msg_lbl.text = msg_text
+		# Blue/cyan color for link messages to distinguish them from normal bubbles
+		if is_resolved:
+			msg_lbl.modulate = Color(0.35, 0.50, 0.70, 0.70)
+		else:
+			msg_lbl.modulate = Color(0.45, 0.75, 1.0, 1.0)
+		link_row.add_child(msg_lbl)
 	else:
-		msg_lbl.modulate = Color(0.70, 0.74, 0.82, 0.85)
-	content_vbox.add_child(msg_lbl)
+		var msg_lbl: Label = Label.new()
+		msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		msg_lbl.clip_text = true
+		msg_lbl.add_theme_font_size_override("font_size", 12)
+		msg_lbl.text = msg_text
+		if is_resolved:
+			msg_lbl.modulate = Color(0.45, 0.50, 0.55, 0.70)
+		elif is_actionable:
+			msg_lbl.modulate = Color(0.88, 0.91, 0.96, 1.0)
+		else:
+			msg_lbl.modulate = Color(0.70, 0.74, 0.82, 0.85)
+		content_vbox.add_child(msg_lbl)
 
 	# Click handler for actionable items
 	var eid: String = entry["id"]
@@ -1051,6 +1090,12 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 	# next day's auto-progression will surface a fresh batch).
 	if not _has_unresolved_events():
 		_push_feed_idle()
+
+## Returns true if the given text contains a URL pattern.
+## Detects http:// and https:// URLs as well as common bracket-wrapped formats
+## like [http://...] used in dialogue templates.
+static func _text_contains_url(text: String) -> bool:
+	return "http://" in text or "https://" in text
 
 ## Dispatch a real management action from an event choice's 'action' field.
 ##
