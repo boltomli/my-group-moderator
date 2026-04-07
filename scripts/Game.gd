@@ -280,14 +280,12 @@ func _push_feed_system(text: String) -> void:
 	feed_items.append(entry)
 	_render_feed()
 
-# ── Compact chat/repost text generators ──────────────────────────────────────
-# These produce short, realistic-looking feed lines instead of narration blocks.
+# ── Chat bubble helpers ───────────────────────────────────────────────────────
+# These produce unified chat bubble feed entries with avatar + nickname + message.
 
-# Resolve the canonical speaker name for an event from member domain data.
-# Prefers member1_id (primary actor), falls back to member2_id, then returns "".
-# Never extracts names from narration text tokens.
-func _resolve_event_speaker(event_data: Dictionary) -> String:
-	# Primary actor: member1_id set by EventManager._prepare_event()
+# Resolve the canonical speaker member data for an event.
+# Prefers member1_id (primary actor), falls back to member2_id, then returns {}.
+func _resolve_event_speaker_member(event_data: Dictionary) -> Dictionary:
 	if event_data.has("member1_id"):
 		var m1_id_val = event_data["member1_id"]
 		if m1_id_val != null:
@@ -295,8 +293,7 @@ func _resolve_event_speaker(event_data: Dictionary) -> String:
 			if m1_id > 0:
 				var m1: Dictionary = MemberGenerator.get_member(m1_id)
 				if not m1.is_empty():
-					return m1.get("username", "")
-	# Secondary actor: member2_id (used for drama events with two participants)
+					return m1
 	if event_data.has("member2_id"):
 		var m2_id_val = event_data["member2_id"]
 		if m2_id_val != null:
@@ -304,111 +301,77 @@ func _resolve_event_speaker(event_data: Dictionary) -> String:
 			if m2_id > 0:
 				var m2: Dictionary = MemberGenerator.get_member(m2_id)
 				if not m2.is_empty():
-					return m2.get("username", "")
-	return ""
+					return m2
+	return {}
 
-# Generate a compact single-line chat-style text for an event.
-# Format: "MemberName: short message" – stays under ~50 chars visible.
-# Speaker name comes from canonical member identity (member1_id/member2_id),
-# never from heuristic text token scanning.
-func _compact_chat_text(event_data: Dictionary) -> String:
+# Resolve the canonical speaker name from member domain data.
+func _resolve_event_speaker(event_data: Dictionary) -> String:
+	var member: Dictionary = _resolve_event_speaker_member(event_data)
+	return member.get("username", "")
+
+# Get avatar seed from an event's primary speaker member.
+func _resolve_event_avatar_seed(event_data: Dictionary) -> int:
+	var member: Dictionary = _resolve_event_speaker_member(event_data)
+	return member.get("avatar_seed", 0)
+
+# Get dialogue text for an event from ContentProvider.
+# Falls back to a compact in-world snippet if ContentProvider has no data.
+func _get_bubble_text(event_data: Dictionary) -> String:
+	var event_id: String = event_data.get("id", "")
+	if event_id != "" and ContentProvider.has_dialogues():
+		var dialogue: Dictionary = ContentProvider.get_dialogue(event_id)
+		var turns: Array = dialogue.get("turns", [])
+		if not turns.is_empty():
+			# Use first turn text for single-bubble display
+			return turns[0].get("text", "")
+
+	# Fallback: generate compact in-world snippet from event metadata
+	return _compact_bubble_text(event_data)
+
+# Generate a compact in-world chat message for an event (fallback for missing dialogue data).
+func _compact_bubble_text(event_data: Dictionary) -> String:
 	var category: String = event_data.get("category", "")
 	var title: String = event_data.get("title", "事件")
-	var member_name: String = _resolve_event_speaker(event_data)
+	var full_text: String = event_data.get("text", "")
 
-	# Map category → brief realistic in-world chat snippet
+	# Strip member placeholders from text for a cleaner display
+	var clean_text: String = full_text
+	# Remove {member1}, {member2} placeholders
+	clean_text = clean_text.replace("{member1}", "").replace("{member2}", "")
+	clean_text = clean_text.strip_edges()
+
 	match category:
 		"moderation":
-			if member_name != "":
-				return member_name + "：" + _short_moderation_snippet(title)
-			return "⚠ " + title
+			return "（待处理：" + title + "）"
 		"drama":
-			if member_name != "":
-				return member_name + " 和其他成员起了争执"
-			return "💢 " + title
+			return "（争执：" + title + "）"
 		"growth":
-			if member_name != "":
-				return member_name + "：" + _short_growth_snippet(title)
-			return "📈 " + title
+			if clean_text != "" and clean_text.length() <= 50:
+				return clean_text
+			return "（活动：" + title + "）"
 		_:
-			if member_name != "":
-				return member_name + "：" + title
+			if clean_text != "" and clean_text.length() <= 50:
+				return clean_text
 			return title
-
-func _short_moderation_snippet(title: String) -> String:
-	# Return a very short in-world message relevant to the event title
-	var snippets: Dictionary = {
-		"可疑链接": "点这个链接，大家快看！",
-		"刷屏轰炸": "哈哈哈哈哈哈哈哈哈哈哈哈哈",
-		"成员投诉": "管理能不能管一管啊",
-		"违规行为": "这也太过分了吧",
-		"广告营销": "❗限时优惠快来看！",
-	}
-	for key in snippets:
-		if title.contains(key):
-			return snippets[key]
-	return "（违规内容，需处理）"
-
-func _short_growth_snippet(title: String) -> String:
-	var snippets: Dictionary = {
-		"新人入群": "大家好！刚加入，请多关照～",
-		"活动策划": "我来组织活动，有兴趣吗？",
-		"爆款分享": "分享个超好笑的视频！",
-		"管理员申请": "我想申请成为管理员",
-		"晋升申请": "希望能为群组做更多贡献",
-	}
-	for key in snippets:
-		if title.contains(key):
-			return snippets[key]
-	return "有消息分享～"
-
-# Generate a compact two-line repost-style card text.
-# Format: "↩ [转发] Title" on first line, brief excerpt on second.
-func _compact_repost_text(event_data: Dictionary) -> String:
-	var title: String = event_data.get("title", "事件")
-	var full_text: String = event_data.get("text", "")
-	# Truncate full text to ~35 chars for the excerpt line
-	var excerpt: String = full_text
-	if excerpt.length() > 35:
-		excerpt = excerpt.substr(0, 33) + "…"
-	return "↩ " + title + "\n" + excerpt
 
 func _push_feed_event(event_data: Dictionary) -> String:
 	var entry_id: String = _next_feed_id()
-	var category: String = event_data.get("category", "")
 
-	# Choose compact presentation: drama/moderation→chat style, growth→repost style.
-	# Use alternating logic: even-indexed items get chat, odd-indexed repost,
-	# with category biasing the decision for a natural mixed feel.
-	var presentation: String
-	var compact_text: String
-	var use_repost: bool
+	# Get dialogue text via ContentProvider (with fallback)
+	var bubble_text: String = _get_bubble_text(event_data)
 
-	match category:
-		"growth":
-			# Growth events tend to be share/repost-style content
-			use_repost = true
-		"drama":
-			# Drama events are chat-style (member-to-member)
-			use_repost = false
-		"moderation":
-			# Moderation events mix both; alternate by feed item count
-			use_repost = (feed_items.size() % 2 == 0)
-		_:
-			use_repost = false
-
-	if use_repost:
-		presentation = "repost"
-		compact_text = _compact_repost_text(event_data)
-	else:
-		presentation = "chat"
-		compact_text = _compact_chat_text(event_data)
+	# Resolve speaker member for avatar + username
+	var speaker_member: Dictionary = _resolve_event_speaker_member(event_data)
+	var username: String = speaker_member.get("username", "")
+	var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
 	var entry: Dictionary = {
 		"id": entry_id,
 		"type": "event",
-		"presentation": presentation,
-		"text": compact_text,
+		"presentation": "bubble",
+		"text": bubble_text,
+		"username": username,
+		"avatar_seed": avatar_seed,
 		"actionable": true,
 		"resolved": false,
 		"event_data": event_data,
@@ -455,76 +418,144 @@ func _render_feed() -> void:
 		var is_actionable: bool = entry.get("actionable", false)
 		var is_resolved: bool = entry.get("resolved", false)
 
-		if presentation == "repost":
-			_render_feed_repost(entry, is_selected, is_actionable, is_resolved)
-		elif presentation == "chat":
-			_render_feed_chat(entry, is_selected, is_actionable, is_resolved)
-		else:
+		# Unified bubble renderer for event entries (chat/repost/bubble all use _render_feed_bubble).
+		# System entries use the system row renderer.
+		if presentation == "system":
 			_render_feed_system_row(entry, is_selected, is_actionable, is_resolved)
+		else:
+			# bubble, chat, repost all rendered as chat bubbles for M1-BUB
+			_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
 
 	# Scroll to bottom
 	await get_tree().process_frame
 	feed_scroll.scroll_vertical = feed_scroll.get_v_scroll_bar().max_value
 
-# Render a compact single-line chat-style feed row (~30px tall).
-func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+# Render a unified chat bubble feed row (min 48px tall).
+# Each row: avatar placeholder (colored circle + abbreviation) + username label + message text.
+# System messages (presentation == "system") bypass this and use _render_feed_system_row.
+func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
 	var row: Panel = Panel.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 30)
+	row.custom_minimum_size = Vector2(0, 48)
+	# Store node name for verifier inspection
+	row.name = "BubbleRow"
 	feed_list.add_child(row)
 
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_right = 4
-	style.corner_radius_bottom_left = 4
+	style.corner_radius_top_left = 6
+	style.corner_radius_top_right = 6
+	style.corner_radius_bottom_right = 6
+	style.corner_radius_bottom_left = 6
 	if is_selected:
 		style.bg_color = Color(0.20, 0.38, 0.60, 0.90)
 		style.border_width_left = 3
 		style.border_color = Color(0.4, 0.7, 1.0, 1.0)
 	elif is_actionable and not is_resolved:
-		style.bg_color = Color(0.20, 0.26, 0.34, 0.85)
+		style.bg_color = Color(0.20, 0.26, 0.34, 0.88)
 	else:
 		style.bg_color = Color(0.12, 0.14, 0.20, 0.60)
 	row.add_theme_stylebox_override("panel", style)
 
-	# Compact HBox: indicator dot + text, all on one line
-	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.layout_mode = 1
-	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 6.0
-	hbox.offset_top = 2.0
-	hbox.offset_right = -6.0
-	hbox.offset_bottom = -2.0
-	hbox.add_theme_constant_override("separation", 4)
-	row.add_child(hbox)
+	# Outer HBox: avatar + content column
+	var outer_hbox: HBoxContainer = HBoxContainer.new()
+	outer_hbox.layout_mode = 1
+	outer_hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outer_hbox.offset_left = 6.0
+	outer_hbox.offset_top = 6.0
+	outer_hbox.offset_right = -6.0
+	outer_hbox.offset_bottom = -6.0
+	outer_hbox.add_theme_constant_override("separation", 8)
+	row.add_child(outer_hbox)
 
-	# Small colored dot/indicator
-	var dot: Label = Label.new()
-	dot.add_theme_font_size_override("font_size", 10)
-	if is_actionable and not is_resolved:
-		dot.text = "❗"
-		dot.modulate = Color(1.0, 0.75, 0.2, 1.0)
-	elif is_resolved:
-		dot.text = "✓"
-		dot.modulate = Color(0.5, 0.8, 0.5, 0.7)
+	# ── Avatar placeholder ────────────────────────────────────────────────────
+	# Colored circle panel using avatar_seed for hue.
+	var avatar_seed: int = entry.get("avatar_seed", 0)
+	var username: String = entry.get("username", "")
+
+	var avatar_panel: Panel = Panel.new()
+	avatar_panel.name = "AvatarNode"
+	avatar_panel.custom_minimum_size = Vector2(36, 36)
+	avatar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	# Generate a deterministic hue from avatar_seed
+	var hue: float = fmod(float(avatar_seed) / 65536.0, 1.0)
+	var avatar_color: Color = Color.from_hsv(hue, 0.55, 0.75)
+
+	var avatar_style: StyleBoxFlat = StyleBoxFlat.new()
+	avatar_style.bg_color = avatar_color
+	avatar_style.corner_radius_top_left = 18
+	avatar_style.corner_radius_top_right = 18
+	avatar_style.corner_radius_bottom_right = 18
+	avatar_style.corner_radius_bottom_left = 18
+	avatar_panel.add_theme_stylebox_override("panel", avatar_style)
+
+	# Abbreviation label (first char of username or "?")
+	var abbr_label: Label = Label.new()
+	abbr_label.layout_mode = 1
+	abbr_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	abbr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	abbr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	abbr_label.add_theme_font_size_override("font_size", 13)
+	abbr_label.modulate = Color(1.0, 1.0, 1.0, 0.95)
+	if username.length() > 0:
+		abbr_label.text = username.substr(0, 1)
 	else:
-		dot.text = "·"
-		dot.modulate = Color(0.5, 0.6, 0.7, 0.8)
-	hbox.add_child(dot)
+		abbr_label.text = "?"
+	avatar_panel.add_child(abbr_label)
 
-	var lbl: Label = Label.new()
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.clip_text = true
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.text = entry.get("text", "")
+	outer_hbox.add_child(avatar_panel)
+
+	# ── Content column: username + message ────────────────────────────────────
+	var content_vbox: VBoxContainer = VBoxContainer.new()
+	content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	content_vbox.add_theme_constant_override("separation", 2)
+	outer_hbox.add_child(content_vbox)
+
+	# Username/nickname label
+	var name_row: HBoxContainer = HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 4)
+	content_vbox.add_child(name_row)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.name = "UsernameLabel"
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.clip_text = true
+	if username != "":
+		name_lbl.text = username
+		name_lbl.modulate = Color(0.60, 0.85, 1.0, 0.90)
+	else:
+		name_lbl.text = "群友"
+		name_lbl.modulate = Color(0.55, 0.65, 0.75, 0.70)
+	name_row.add_child(name_lbl)
+
+	# Actionable indicator (shown in name row to keep layout clean)
+	if is_actionable and not is_resolved:
+		var indicator: Label = Label.new()
+		indicator.add_theme_font_size_override("font_size", 10)
+		indicator.text = "❗"
+		indicator.modulate = Color(1.0, 0.75, 0.2, 1.0)
+		name_row.add_child(indicator)
+	elif is_resolved:
+		var check: Label = Label.new()
+		check.add_theme_font_size_override("font_size", 10)
+		check.text = "✓"
+		check.modulate = Color(0.5, 0.8, 0.5, 0.7)
+		name_row.add_child(check)
+
+	# Message text
+	var msg_lbl: Label = Label.new()
+	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg_lbl.clip_text = true
+	msg_lbl.add_theme_font_size_override("font_size", 12)
+	msg_lbl.text = entry.get("text", "")
 	if is_resolved:
-		lbl.modulate = Color(0.55, 0.60, 0.65, 0.75)
+		msg_lbl.modulate = Color(0.45, 0.50, 0.55, 0.70)
 	elif is_actionable:
-		lbl.modulate = Color(0.90, 0.92, 0.96, 1.0)
+		msg_lbl.modulate = Color(0.88, 0.91, 0.96, 1.0)
 	else:
-		lbl.modulate = Color(0.70, 0.74, 0.80, 0.85)
-	hbox.add_child(lbl)
+		msg_lbl.modulate = Color(0.70, 0.74, 0.82, 0.85)
+	content_vbox.add_child(msg_lbl)
 
 	# Click handler for actionable items
 	var eid: String = entry["id"]
@@ -534,76 +565,15 @@ func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool
 				_on_feed_item_selected(eid)
 		)
 
-# Render a compact two-line repost/forward-style feed row (~44px tall).
+# Render a compact single-line chat-style feed row (legacy, replaced by _render_feed_bubble).
+# Kept for reference / backward compatibility on legacy loaded entries that use "chat" presentation.
+func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
+
+# Render a compact two-line repost/forward-style feed row (legacy, replaced by _render_feed_bubble).
+# Kept for reference / backward compatibility on legacy loaded entries that use "repost" presentation.
 func _render_feed_repost(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
-	var row: Panel = Panel.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 44)
-	feed_list.add_child(row)
-
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_right = 4
-	style.corner_radius_bottom_left = 4
-	# Repost cards have a slightly different left accent
-	if is_selected:
-		style.bg_color = Color(0.18, 0.32, 0.50, 0.90)
-		style.border_width_left = 3
-		style.border_color = Color(0.5, 0.85, 0.65, 1.0)
-	elif is_actionable and not is_resolved:
-		style.bg_color = Color(0.17, 0.22, 0.28, 0.88)
-		style.border_width_left = 2
-		style.border_color = Color(0.35, 0.60, 0.50, 0.7)
-	else:
-		style.bg_color = Color(0.11, 0.13, 0.18, 0.60)
-	row.add_theme_stylebox_override("panel", style)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.layout_mode = 1
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 8.0
-	vbox.offset_top = 4.0
-	vbox.offset_right = -8.0
-	vbox.offset_bottom = -4.0
-	vbox.add_theme_constant_override("separation", 2)
-	row.add_child(vbox)
-
-	# Line 1: header (title with ↩ prefix + actionable indicator)
-	var lines: Array = entry.get("text", "").split("\n")
-	var header_text: String = lines[0] if lines.size() > 0 else ""
-	var excerpt_text: String = lines[1] if lines.size() > 1 else ""
-
-	var header: Label = Label.new()
-	header.clip_text = true
-	header.add_theme_font_size_override("font_size", 12)
-	if is_actionable and not is_resolved:
-		header.text = "❗ " + header_text
-		header.modulate = Color(1.0, 0.88, 0.55, 1.0)
-	elif is_resolved:
-		header.text = "✓ " + header_text
-		header.modulate = Color(0.55, 0.60, 0.65, 0.75)
-	else:
-		header.text = header_text
-		header.modulate = Color(0.80, 0.86, 0.92, 1.0)
-	vbox.add_child(header)
-
-	# Line 2: excerpt (muted, smaller)
-	if excerpt_text != "":
-		var excerpt: Label = Label.new()
-		excerpt.clip_text = true
-		excerpt.add_theme_font_size_override("font_size", 11)
-		excerpt.text = excerpt_text
-		excerpt.modulate = Color(0.55, 0.62, 0.70, 0.80) if not is_resolved else Color(0.40, 0.45, 0.50, 0.60)
-		vbox.add_child(excerpt)
-
-	# Click handler for actionable items
-	var eid: String = entry["id"]
-	if is_actionable and not is_resolved:
-		row.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				_on_feed_item_selected(eid)
-		)
+	_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
 
 # Render a compact single-line system/notification row (~26px tall).
 func _render_feed_system_row(entry: Dictionary, _is_selected: bool, _is_actionable: bool, _is_resolved: bool) -> void:
@@ -1587,7 +1557,10 @@ func load_shell_save_data(data: Dictionary) -> void:
 			"presentation": raw_presentation,
 			"text": raw.get("text", ""),
 			"actionable": raw.get("actionable", false),
-			"resolved": raw.get("resolved", false)
+			"resolved": raw.get("resolved", false),
+			# Restore bubble-specific fields (username, avatar_seed) with safe defaults.
+			"username": raw.get("username", ""),
+			"avatar_seed": raw.get("avatar_seed", 0)
 		}
 		if raw.has("event_data"):
 			entry["event_data"] = raw["event_data"]
