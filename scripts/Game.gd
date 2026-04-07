@@ -15,7 +15,8 @@ extends Control
 
 # ── Left pane – pinned / rules ────────────────────────────────────────────────
 @onready var pinned_content: Label = $MainSplit/LeftPane/PinnedPanel/PinnedContent
-@onready var rules_content: Label = $MainSplit/LeftPane/RulesPanel/RulesContent
+@onready var rules_list: VBoxContainer = $MainSplit/LeftPane/RulesPanel/RulesScroll/RulesList
+@onready var rules_input: LineEdit = $MainSplit/LeftPane/RulesPanel/RulesAddRow/RulesInput
 
 # ── Left pane – feed ──────────────────────────────────────────────────────────
 @onready var feed_list: VBoxContainer = $MainSplit/LeftPane/FeedScroll/FeedList
@@ -116,6 +117,7 @@ func _ready() -> void:
 	_refresh_roster()
 	_refresh_join_requests()
 	_update_registration_status()
+	_refresh_rules_panel()
 	# Initialize DM pane to closed state
 	_refresh_dm_pane()
 	_update_dm_actions_state()
@@ -160,6 +162,7 @@ func _connect_signals() -> void:
 	ModerationManager.join_request_approved.connect(_on_join_request_approved)
 	ModerationManager.applicant_auto_admitted.connect(_on_applicant_auto_admitted)
 	ModerationManager.moderation_action_logged.connect(_push_admin_log)
+	ModerationManager.rules_changed.connect(_refresh_rules_panel)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -982,6 +985,107 @@ func _on_applicant_auto_admitted(applicant: Dictionary) -> void:
 	_show_notification("🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入")
 	_refresh_join_requests()
 	_update_stats_bar()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Rules pane – mutable group rules (VAL-MOD-007)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Rebuild the visible rules list from canonical ModerationManager.group_rules.
+## Called on ready, on rules_changed signal, and after any rule mutation.
+## Removed rules never linger after this refresh.
+func _refresh_rules_panel() -> void:
+	if rules_list == null:
+		return
+	for child in rules_list.get_children():
+		child.queue_free()
+
+	var rules: Array[Dictionary] = ModerationManager.get_rules()
+	if rules.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "（暂无群规）"
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.6, 0.6, 0.6, 1.0)
+		rules_list.add_child(empty_lbl)
+		return
+
+	for i in range(rules.size()):
+		var rule: Dictionary = rules[i]
+		var rule_id: String = rule.get("rule_id", "")
+		var rule_text: String = rule.get("text", "")
+
+		# Each rule row: index label + text + edit btn + remove btn
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 3)
+
+		var idx_lbl: Label = Label.new()
+		idx_lbl.text = str(i + 1) + "."
+		idx_lbl.add_theme_font_size_override("font_size", 11)
+		idx_lbl.modulate = Color(0.7, 0.8, 1.0, 1.0)
+		idx_lbl.custom_minimum_size = Vector2(18, 0)
+		row.add_child(idx_lbl)
+
+		var text_lbl: Label = Label.new()
+		text_lbl.text = rule_text
+		text_lbl.add_theme_font_size_override("font_size", 11)
+		text_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_lbl.clip_text = true
+		row.add_child(text_lbl)
+
+		# Edit button
+		var edit_btn: Button = Button.new()
+		edit_btn.text = "✏"
+		edit_btn.add_theme_font_size_override("font_size", 10)
+		edit_btn.custom_minimum_size = Vector2(24, 0)
+		edit_btn.tooltip_text = "编辑此规则"
+		var captured_rule_id: String = rule_id
+		var captured_rule_text: String = rule_text
+		edit_btn.pressed.connect(func():
+			_on_edit_rule_pressed(captured_rule_id, captured_rule_text)
+		)
+		row.add_child(edit_btn)
+
+		# Remove button
+		var remove_btn: Button = Button.new()
+		remove_btn.text = "✕"
+		remove_btn.add_theme_font_size_override("font_size", 10)
+		remove_btn.custom_minimum_size = Vector2(24, 0)
+		remove_btn.tooltip_text = "删除此规则"
+		var captured_rid: String = rule_id
+		remove_btn.pressed.connect(func():
+			_on_remove_rule_pressed(captured_rid)
+		)
+		row.add_child(remove_btn)
+
+		rules_list.add_child(row)
+
+## Handler: add a new rule from the RulesInput field.
+func _on_btn_add_rule_pressed() -> void:
+	if rules_input == null:
+		return
+	var text: String = rules_input.text.strip_edges()
+	if text.is_empty():
+		return
+	ModerationManager.add_rule(text)
+	rules_input.text = ""
+	# rules_changed signal triggers _refresh_rules_panel automatically.
+
+## Handler: edit an existing rule inline.
+## Populates the RulesInput with existing text so the player can revise it.
+func _on_edit_rule_pressed(rule_id: String, current_text: String) -> void:
+	if rules_input == null:
+		return
+	# Load the current text into the input field.
+	rules_input.text = current_text
+	# Remove the old rule immediately; player re-submits with add button.
+	# This avoids a modal popup while staying in existing UI affordances.
+	ModerationManager.remove_rule(rule_id)
+	# rules_changed signal triggers refresh.
+
+## Handler: remove a rule.
+func _on_remove_rule_pressed(rule_id: String) -> void:
+	ModerationManager.remove_rule(rule_id)
+	# rules_changed signal triggers refresh.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Registration status display

@@ -8,6 +8,7 @@ extends Node
 ##   - Invite newcomer (VAL-MOD-003)
 ##   - Open registration window (VAL-MOD-004)
 ##   - Join-request queue + approval (VAL-MOD-005, VAL-MOD-006)
+##   - Mutable group rules (VAL-MOD-007)
 ##
 ## Propagates state changes through:
 ##   - Signals → Game.gd wires these to feed/roster/stats/notifications
@@ -24,6 +25,7 @@ signal join_request_received(applicant: Dictionary)
 signal join_request_approved(applicant: Dictionary)
 signal applicant_auto_admitted(applicant: Dictionary)
 signal moderation_action_logged(text: String)
+signal rules_changed
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
 # Each entry: { member_id, member_data, expire_day }
@@ -50,7 +52,9 @@ var _request_id_counter: int = 0
 var admitted_request_ids: Dictionary = {}
 
 func _ready() -> void:
-	pass
+	# Initialize default rules if none exist yet (fresh session).
+	if group_rules.is_empty():
+		_init_default_rules()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Temp ban
@@ -328,6 +332,75 @@ func is_request_admitted(request_id: String) -> bool:
 	return request_id in admitted_request_ids
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Mutable group rules (VAL-MOD-007)
+# ─────────────────────────────────────────────────────────────────────────────
+# Each entry: { rule_id: String, text: String }
+# rule_id is a stable identifier so edits and removals are unambiguous.
+
+# Default rules shown at new-game start.
+const DEFAULT_RULES: Array = [
+	"禁止广告",
+	"禁止攻击他人",
+	"尊重所有成员"
+]
+
+var group_rules: Array[Dictionary] = []
+var _rule_id_counter: int = 0
+
+## Initialize default rules.  Called from reset() and on first ready.
+func _init_default_rules() -> void:
+	group_rules.clear()
+	for text in DEFAULT_RULES:
+		_rule_id_counter += 1
+		group_rules.append({
+			"rule_id": "rule_" + str(_rule_id_counter),
+			"text": text
+		})
+
+## Add a new rule. Returns the new rule Dictionary.
+func add_rule(text: String) -> Dictionary:
+	_rule_id_counter += 1
+	var rule: Dictionary = {
+		"rule_id": "rule_" + str(_rule_id_counter),
+		"text": text.strip_edges()
+	}
+	group_rules.append(rule)
+	rules_changed.emit()
+	moderation_action_logged.emit("📋 新增群规：" + rule["text"])
+	return rule
+
+## Edit an existing rule by rule_id. Returns true if found and updated.
+func edit_rule(rule_id: String, new_text: String) -> bool:
+	for i in range(group_rules.size()):
+		if group_rules[i]["rule_id"] == rule_id:
+			var old_text: String = group_rules[i]["text"]
+			group_rules[i]["text"] = new_text.strip_edges()
+			rules_changed.emit()
+			moderation_action_logged.emit(
+				"✏ 修改群规：" + old_text + " → " + new_text.strip_edges()
+			)
+			return true
+	return false
+
+## Remove a rule by rule_id. Returns true if found and removed.
+func remove_rule(rule_id: String) -> bool:
+	for i in range(group_rules.size()):
+		if group_rules[i]["rule_id"] == rule_id:
+			var removed_text: String = group_rules[i]["text"]
+			group_rules.remove_at(i)
+			rules_changed.emit()
+			moderation_action_logged.emit("🗑 删除群规：" + removed_text)
+			return true
+	return false
+
+## Returns a copy of the current rules list (safe for iteration and display).
+func get_rules() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for r in group_rules:
+		result.append(r.duplicate())
+	return result
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day-advance hooks (called by Game.gd after GameState.day_advanced)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -342,6 +415,10 @@ func on_day_advanced() -> void:
 
 func get_save_data() -> Dictionary:
 	var admitted_list: Array = admitted_request_ids.keys()
+	# Serialize rules as plain Array for JSON round-trip safety.
+	var rules_list: Array = []
+	for r in group_rules:
+		rules_list.append({ "rule_id": r["rule_id"], "text": r["text"] })
 	return {
 		"active_bans": active_bans.duplicate(true),
 		"kick_log": kick_log.duplicate(true),
@@ -349,7 +426,9 @@ func get_save_data() -> Dictionary:
 		"registration_expire_day": registration_expire_day,
 		"join_requests": join_requests.duplicate(true),
 		"request_id_counter": _request_id_counter,
-		"admitted_request_ids": admitted_list
+		"admitted_request_ids": admitted_list,
+		"group_rules": rules_list,
+		"rule_id_counter": _rule_id_counter
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -374,6 +453,19 @@ func load_save_data(data: Dictionary) -> void:
 	for rid in data.get("admitted_request_ids", []):
 		admitted_request_ids[rid] = true
 
+	# Restore rules; fall back to defaults for legacy saves that lack the field.
+	var raw_rules: Array = data.get("group_rules", [])
+	group_rules.clear()
+	if raw_rules.is_empty():
+		_init_default_rules()
+	else:
+		_rule_id_counter = data.get("rule_id_counter", 0)
+		for r in raw_rules:
+			group_rules.append({
+				"rule_id": r.get("rule_id", "rule_legacy"),
+				"text": r.get("text", "")
+			})
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -382,3 +474,6 @@ func reset() -> void:
 	join_requests.clear()
 	_request_id_counter = 0
 	admitted_request_ids.clear()
+	# Reset rules to defaults on fresh session start.
+	_rule_id_counter = 0
+	_init_default_rules()

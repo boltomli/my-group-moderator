@@ -216,7 +216,7 @@ autowrap_mode = 2
 [node name="RulesPanel" type="Panel" parent="MainSplit/LeftPane"]
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 100)
 theme_override_styles/panel = SubResource("StyleBoxFlat_rules")
 
 [node name="RulesTitle" type="Label" parent="MainSplit/LeftPane/RulesPanel"]
@@ -228,15 +228,45 @@ offset_bottom = 26.0
 theme_override_font_sizes/font_size = 13
 text = "📋 群规"
 
-[node name="RulesContent" type="Label" parent="MainSplit/LeftPane/RulesPanel"]
+[node name="RulesScroll" type="ScrollContainer" parent="MainSplit/LeftPane/RulesPanel"]
 layout_mode = 1
-offset_left = 10.0
-offset_top = 26.0
-offset_right = 390.0
-offset_bottom = 58.0
-theme_override_font_sizes/font_size = 12
-text = "1. 禁止广告  2. 禁止攻击他人  3. 尊重所有成员"
-autowrap_mode = 2
+offset_left = 6.0
+offset_top = 28.0
+offset_right = -6.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RulesList" type="VBoxContainer" parent="MainSplit/LeftPane/RulesPanel/RulesScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="RulesAddRow" type="HBoxContainer" parent="MainSplit/LeftPane/RulesPanel"]
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = -32.0
+offset_right = -6.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 4
+
+[node name="RulesInput" type="LineEdit" parent="MainSplit/LeftPane/RulesPanel/RulesAddRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入新群规..."
+theme_override_font_sizes/font_size = 11
+
+[node name="BtnAddRule" type="Button" parent="MainSplit/LeftPane/RulesPanel/RulesAddRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "＋添加"
 
 [node name="FeedScroll" type="ScrollContainer" parent="MainSplit/LeftPane"]
 layout_mode = 2
@@ -587,3 +617,4 @@ text = "重新开始"
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg" to="." method="_on_btn_open_reg_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq" to="." method="_on_btn_add_join_req_pressed"]
 [connection signal="pressed" from="MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM" to="." method="_on_btn_open_dm_pressed"]
+[connection signal="pressed" from="MainSplit/LeftPane/RulesPanel/RulesAddRow/BtnAddRule" to="." method="_on_btn_add_rule_pressed"]
