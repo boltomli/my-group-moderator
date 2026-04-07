@@ -1,0 +1,48 @@
+{
+  "milestone": "xm-integration",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    },
+    "typecheck": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    },
+    "lint": {
+      "passed": true,
+      "command": "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+      "exitCode": 0
+    }
+  },
+  "reviewsSummary": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "failedFeatures": [
+      "xm-integration"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "xm-integration",
+      "severity": "blocking",
+      "description": "scripts/IntegrationVerifier.gd:512 verifies XM-SAV-001 by constructing and writing a custom save payload instead of exercising SaveManager.save_game(), so regressions in the production save pipeline could be missed."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "skills",
+      "suggestion": "Update the Godot gameplay worker skill to explicitly require persistence verifiers to exercise SaveManager.save_game() and SaveManager.load_game() instead of hand-writing save JSON.",
+      "evidence": "The xm-integration review found scripts/IntegrationVerifier.gd uses _build_full_save_data() and _write_save_json() for XM-SAV-001, which bypasses the production save boundary while still satisfying the current skill wording.",
+      "isSystemic": false
+    }
+  ],
+  "rejectedObservations": [],
+  "previousRound": null
+}
