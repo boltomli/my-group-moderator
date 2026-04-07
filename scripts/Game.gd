@@ -110,6 +110,12 @@ var _pre_overlay_pacing: String = ""
 # Persisted in shell_state so the load path knows to apply the correction.
 var _saved_during_overlay: bool = false
 
+# ── Rule edit state ───────────────────────────────────────────────────────────
+# When editing an existing rule, this holds the rule_id being edited so that
+# the add-rule handler can call edit_rule() instead of add_rule().
+# Empty string means "no active edit – next submit is a new add".
+var _editing_rule_id: String = ""
+
 func _ready() -> void:
 	_connect_signals()
 	_sync_pacing_buttons()
@@ -703,12 +709,12 @@ func _clear_selection_panel() -> void:
 	for child in selection_choices.get_children():
 		child.queue_free()
 
-## Check if the resolved event + choice should trigger a publicity/promotion surge.
-## Publicity events: viral_post, influencer_shoutout, group_collab, qa_session,
-## expert_join, group_burnout(help choice), and any event with category "growth"
-## whose first choice (most positive outcome) was selected.
-## Surge is triggered at most once per event resolution to avoid doubling.
-func _check_publicity_surge_from_resolution(entry_id: String, choice_index: int) -> void:
+## Check if the resolved event should trigger a publicity/promotion surge.
+## Surge fires ONLY for explicitly authored publicity/promotion event IDs.
+## Generic growth events (anniversary, lurker_awakening, knowledge_sharing,
+## old_member_return, nostalgia_post, member_achievement, etc.) must NOT fire
+## a surge regardless of which choice the player selects.
+func _check_publicity_surge_from_resolution(entry_id: String, _choice_index: int) -> void:
 	# Find the feed entry to inspect event data
 	var event_data: Dictionary = {}
 	for entry in feed_items:
@@ -720,26 +726,24 @@ func _check_publicity_surge_from_resolution(entry_id: String, choice_index: int)
 		return
 
 	var event_id_template: String = event_data.get("id", "")
-	var category: String = event_data.get("category", "")
 
-	# Publicity event IDs that should drive application surges
+	# Publicity/promotion event IDs that drive application surges.
+	# ONLY these specific events trigger a surge; no fallback to category+choice.
+	# Removed: undercover_reporter (moderation), competitor_group (drama) –
+	# these are not publicity/promotion behaviors.
 	const PUBLICITY_EVENT_IDS: Array = [
 		"viral_post",
 		"influencer_shoutout",
 		"group_collab",
 		"qa_session",
 		"expert_join",
-		"undercover_reporter",
-		"competitor_group",
 		"offline_meetup"
 	]
 
-	var is_publicity_event: bool = event_id_template in PUBLICITY_EVENT_IDS
-	# Growth events with positive first choice (index 0) also trigger surge
-	var is_positive_growth: bool = (category == "growth" and choice_index == 0)
-
-	if is_publicity_event or is_positive_growth:
-		# Trigger a visible surge in join applications
+	# Surge fires only when an explicitly listed publicity event was resolved.
+	# choice_index is not used as a gate to avoid spurious surges from
+	# unrelated growth events (anniversary, lurker_awakening, etc.).
+	if event_id_template in PUBLICITY_EVENT_IDS:
 		ModerationManager.trigger_publicity_surge()
 
 func _refresh_feed_from_pending() -> void:
@@ -1138,27 +1142,37 @@ func _refresh_rules_panel() -> void:
 		rules_list.add_child(row)
 
 ## Handler: add a new rule from the RulesInput field.
+## If _editing_rule_id is set, performs an in-place edit (preserving rule_id)
+## via ModerationManager.edit_rule() instead of a destructive remove-then-add.
 func _on_btn_add_rule_pressed() -> void:
 	if rules_input == null:
 		return
 	var text: String = rules_input.text.strip_edges()
 	if text.is_empty():
 		return
-	ModerationManager.add_rule(text)
+	if _editing_rule_id != "":
+		# Edit path: mutate the existing rule in place, preserving its rule_id.
+		ModerationManager.edit_rule(_editing_rule_id, text)
+		_editing_rule_id = ""
+	else:
+		# Add path: create a new rule with a new rule_id.
+		ModerationManager.add_rule(text)
 	rules_input.text = ""
 	# rules_changed signal triggers _refresh_rules_panel automatically.
 
 ## Handler: edit an existing rule inline.
-## Populates the RulesInput with existing text so the player can revise it.
+## Loads existing text into the input field and stores the rule_id so the
+## next submit calls edit_rule() (in-place mutation) instead of add_rule().
+## The rule remains in the list (with its stable rule_id) until confirmed.
 func _on_edit_rule_pressed(rule_id: String, current_text: String) -> void:
 	if rules_input == null:
 		return
-	# Load the current text into the input field.
+	# Store the rule_id being edited – the add handler will call edit_rule().
+	_editing_rule_id = rule_id
+	# Load the current text into the input field for the player to revise.
 	rules_input.text = current_text
-	# Remove the old rule immediately; player re-submits with add button.
-	# This avoids a modal popup while staying in existing UI affordances.
-	ModerationManager.remove_rule(rule_id)
-	# rules_changed signal triggers refresh.
+	# Do NOT remove the rule here; edit_rule() will mutate it in place.
+	# This preserves the rule_id identity (no remove-then-add).
 
 ## Handler: remove a rule.
 func _on_remove_rule_pressed(rule_id: String) -> void:

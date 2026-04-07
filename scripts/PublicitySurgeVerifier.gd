@@ -1,4 +1,4 @@
-extends Node
+﻿extends Node
 
 ## Headless verifier for publicity/promotion-driven application surges (VAL-MOD-009).
 ##
@@ -8,16 +8,19 @@ extends Node
 ##   - Surge requests are distinct from pre-existing requests
 ##   - Surge does NOT directly admit members (they remain in pending queue)
 ##   - Surge state survives save/load (surge_pending_count preserved)
-##   - Growth events resolve → trigger_publicity_surge pathway is accessible
+##   - Publicity events fire surges when resolved through Game._check_publicity_surge_from_resolution
+##   - Non-publicity growth events (anniversary, lurker_awakening, knowledge_sharing,
+##     old_member_return, nostalgia_post, member_achievement, etc.) do NOT fire surges
+##     regardless of choice_index (fixes the is_positive_growth bug)
 
 func _ready() -> void:
 	call_deferred("_run_verification")
 
 func _run_verification() -> void:
-	print("=== Publicity Surge Verification (VAL-MOD-009) ===")
+	print("=== Publicity Surge Verification (VAL-MOD-009 + runtime correctness) ===")
 	var failures: Array[String] = []
 
-	# ── Initialize fresh game state ──────────────────────────────────────────
+	# 鈹€鈹€ Initialize fresh game state 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	GameState.initialize_new_game()
 	MemberGenerator.initialize_group(5)
 	ModerationManager.reset()
@@ -34,36 +37,44 @@ func _run_verification() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	# ── Test 1: trigger_publicity_surge adds pending applications ─────────────
+	# 鈹€鈹€ Test 1: trigger_publicity_surge adds pending applications 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 1: trigger_publicity_surge increases pending applications --")
 	await _test_surge_adds_requests(failures, game)
 
-	# ── Test 2: Surge count within expected range ─────────────────────────────
+	# 鈹€鈹€ Test 2: Surge count within expected range 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 2: Surge count within PUBLICITY_SURGE_MIN..MAX range --")
 	await _test_surge_count_range(failures)
 
-	# ── Test 3: Surge does NOT directly admit members ─────────────────────────
+	# 鈹€鈹€ Test 3: Surge does NOT directly admit members 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 3: Surge requests remain pending (not auto-admitted) --")
 	await _test_surge_no_direct_admit(failures)
 
-	# ── Test 4: Surge requests are visible in join_requests queue ─────────────
+	# 鈹€鈹€ Test 4: Surge requests are visible in join_requests queue 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 4: Surge requests visible in join_requests with surge_origin --")
 	await _test_surge_requests_visible(failures)
 
-	# ── Test 5: Surge state save/load round trip ──────────────────────────────
+	# 鈹€鈹€ Test 5: Surge state save/load round trip 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 5: Surge state save/load round trip --")
 	await _test_surge_save_load(failures)
 
-	# ── Test 6: Multiple surges accumulate without removing old requests ───────
+	# 鈹€鈹€ Test 6: Multiple surges accumulate without removing old requests 鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 	print("\n-- Test 6: Multiple surges accumulate correctly --")
 	await _test_multiple_surges(failures)
+
+	# 鈹€鈹€ Test 7: Non-publicity growth events do NOT fire surges (runtime fix) 鈹€鈹€鈹€
+	print("\n-- Test 7: Non-publicity growth events do NOT trigger surges --")
+	await _test_non_publicity_growth_no_surge(failures, game)
+
+	# 鈹€鈹€ Test 8: Publicity events DO fire surges when resolved (runtime fix) 鈹€鈹€鈹€鈹€
+	print("\n-- Test 8: Publicity events DO trigger surges when resolved --")
+	await _test_publicity_events_fire_surge(failures, game)
 
 	_report(failures)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 1: trigger_publicity_surge increases pending applications
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_surge_adds_requests(failures: Array[String], game: Control) -> void:
 	# Make sure registration is closed so add_join_request goes to pending queue
@@ -103,12 +114,12 @@ func _test_surge_adds_requests(failures: Array[String], game: Control) -> void:
 	if post_active_count != pre_active_count:
 		failures.append(
 			"PUB-001: Active member count changed after surge: " + str(post_active_count)
-			+ " (expected " + str(pre_active_count) + " – surge should NOT admit members)"
+			+ " (expected " + str(pre_active_count) + " 鈥?surge should NOT admit members)"
 		)
 	else:
 		print("  PASS: Active member count unchanged after surge (" + str(post_active_count) + ")")
 
-	# Feed should have grown (publicity surge emits moderation_action_logged → admin log + feed)
+	# Feed should have grown (publicity surge emits moderation_action_logged 鈫?admin log + feed)
 	if post_feed_count <= pre_feed_count:
 		failures.append(
 			"PUB-001: Feed did not grow after surge (pre=" + str(pre_feed_count)
@@ -118,9 +129,9 @@ func _test_surge_adds_requests(failures: Array[String], game: Control) -> void:
 		print("  PASS: Feed grew after surge (+" + str(post_feed_count - pre_feed_count) + " entries)")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 2: Surge count within expected range
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_surge_count_range(failures: Array[String]) -> void:
 	var min_surge: int = ModerationManager.PUBLICITY_SURGE_MIN
@@ -155,9 +166,9 @@ func _test_surge_count_range(failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 3: Surge does NOT directly admit members
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_surge_no_direct_admit(failures: Array[String]) -> void:
 	ModerationManager.registration_open = false
@@ -194,9 +205,9 @@ func _test_surge_no_direct_admit(failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 4: Surge requests are visible in join_requests queue with surge_origin
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_surge_requests_visible(failures: Array[String]) -> void:
 	ModerationManager.registration_open = false
@@ -238,9 +249,9 @@ func _test_surge_requests_visible(failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 5: Surge state save/load round trip
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_surge_save_load(failures: Array[String]) -> void:
 	ModerationManager.registration_open = false
@@ -298,9 +309,9 @@ func _test_surge_save_load(failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Test 6: Multiple surges accumulate correctly
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _test_multiple_surges(failures: Array[String]) -> void:
 	ModerationManager.registration_open = false
@@ -338,9 +349,167 @@ func _test_multiple_surges(failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+# Test 7: Non-publicity growth events do NOT trigger surges (runtime correctness)
+#
+# Proves that the is_positive_growth bug is fixed: resolving events like
+# anniversary, lurker_awakening, knowledge_sharing, old_member_return,
+# nostalgia_post, member_achievement with any choice index does NOT call
+# trigger_publicity_surge() or add pending join requests.
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+
+func _test_non_publicity_growth_no_surge(failures: Array[String], game: Control) -> void:
+	ModerationManager.registration_open = false
+	ModerationManager.join_requests.clear()
+	ModerationManager.admitted_request_ids.clear()
+
+	# Non-publicity growth event IDs that must NOT trigger surges
+	var non_publicity_growth_ids: Array = [
+		"anniversary",
+		"lurker_awakening",
+		"knowledge_sharing",
+		"old_member_return",
+		"nostalgia_post",
+		"member_achievement",
+		"new_member_intro",
+		"event_planning",
+		"mod_application",
+		"art_showcase",
+		"welfare_post",
+		"game_night",
+		"policy_feedback",
+		"badge_system",
+		"charity_drive",
+		"debate_contest"
+	]
+
+	var total_failures: int = 0
+	for event_id in non_publicity_growth_ids:
+		ModerationManager.join_requests.clear()
+		var pre_count: int = ModerationManager.join_requests.size()
+
+		# Inject a fake feed entry for this event so _check_publicity_surge_from_resolution can inspect it
+		var fake_entry_id: String = "test_" + event_id + "_001"
+		var fake_entry: Dictionary = {
+			"id": fake_entry_id,
+			"type": "event",
+			"presentation": "repost",
+			"text": "test",
+			"actionable": true,
+			"resolved": false,
+			"event_data": {
+				"id": event_id,
+				"category": "growth",
+				"title": "Test Event",
+				"text": "Test event text",
+				"choices": [{"text": "Option A", "outcomes": []}]
+			},
+			"event_id": event_id,
+			"event_instance_id": fake_entry_id + "_inst"
+		}
+		game.feed_items.append(fake_entry)
+		# Also add to EventManager so resolve_event can find it
+		EventManager.pending_events.append(fake_entry["event_data"].duplicate())
+		EventManager.pending_events[-1]["instance_id"] = fake_entry["event_instance_id"]
+
+		# Call _check_publicity_surge_from_resolution directly (choice_index=0, the positive choice)
+		game.call("_check_publicity_surge_from_resolution", fake_entry_id, 0)
+		await get_tree().process_frame
+
+		var post_count: int = ModerationManager.join_requests.size()
+		var new_requests: int = post_count - pre_count
+
+		if new_requests > 0:
+			failures.append(
+				"PUB-007: Non-publicity growth event '" + event_id + "' with choice 0 "
+				+ "incorrectly triggered a surge (+" + str(new_requests) + " requests)"
+			)
+			total_failures += 1
+		else:
+			print("  PASS: '" + event_id + "' (choice 0) 鈫?no surge")
+
+		# Clean up
+		game.feed_items = game.feed_items.filter(func(e): return e["id"] != fake_entry_id)
+		EventManager.pending_events = EventManager.pending_events.filter(
+			func(e): return e.get("instance_id", "") != fake_entry["event_instance_id"]
+		)
+		await get_tree().process_frame
+
+	if total_failures == 0:
+		print("  PASS: All " + str(non_publicity_growth_ids.size()) + " non-publicity growth events produce no surge")
+
+
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+# Test 8: Publicity/promotion events DO trigger surges when resolved
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+
+func _test_publicity_events_fire_surge(failures: Array[String], game: Control) -> void:
+	ModerationManager.registration_open = false
+
+	# Publicity event IDs that SHOULD trigger surges
+	var publicity_event_ids: Array = [
+		"viral_post",
+		"influencer_shoutout",
+		"group_collab",
+		"qa_session",
+		"expert_join",
+		"offline_meetup"
+	]
+
+	var total_failures: int = 0
+	for event_id in publicity_event_ids:
+		ModerationManager.join_requests.clear()
+		var pre_count: int = ModerationManager.join_requests.size()
+
+		# Inject a fake feed entry for this event
+		var fake_entry_id: String = "test_pub_" + event_id + "_001"
+		var fake_entry: Dictionary = {
+			"id": fake_entry_id,
+			"type": "event",
+			"presentation": "repost",
+			"text": "test",
+			"actionable": true,
+			"resolved": false,
+			"event_data": {
+				"id": event_id,
+				"category": "growth",
+				"title": "Test Publicity Event",
+				"text": "Test publicity event text",
+				"choices": [{"text": "Option A", "outcomes": []}]
+			},
+			"event_id": event_id,
+			"event_instance_id": fake_entry_id + "_inst"
+		}
+		game.feed_items.append(fake_entry)
+
+		# Call _check_publicity_surge_from_resolution (choice_index doesn't matter now)
+		game.call("_check_publicity_surge_from_resolution", fake_entry_id, 0)
+		await get_tree().process_frame
+
+		var post_count: int = ModerationManager.join_requests.size()
+		var new_requests: int = post_count - pre_count
+
+		if new_requests < ModerationManager.PUBLICITY_SURGE_MIN:
+			failures.append(
+				"PUB-008: Publicity event '" + event_id + "' did NOT trigger a surge "
+				+ "(new_requests=" + str(new_requests) + ", expected >= " + str(ModerationManager.PUBLICITY_SURGE_MIN) + ")"
+			)
+			total_failures += 1
+		else:
+			print("  PASS: '" + event_id + "' 鈫?surge of " + str(new_requests) + " requests")
+
+		# Clean up
+		game.feed_items = game.feed_items.filter(func(e): return e["id"] != fake_entry_id)
+		ModerationManager.join_requests.clear()
+		await get_tree().process_frame
+
+	if total_failures == 0:
+		print("  PASS: All " + str(publicity_event_ids.size()) + " publicity events correctly trigger surges")
+
+
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 # Report
-# ─────────────────────────────────────────────────────────────────────────────
+# 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 
 func _report(failures: Array[String]) -> void:
 	print("\n=== Publicity Surge Verification Results ===")

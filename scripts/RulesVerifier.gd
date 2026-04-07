@@ -127,6 +127,33 @@ func _run_verification() -> void:
 	else:
 		print("  PASS: Old text not present after edit")
 
+	# ── 3b. rule_id identity preserved across edit (no remove-then-add) ────────
+	# This specifically verifies that edit_rule() mutates in-place rather than
+	# removing the rule and adding a new one (which would assign a new rule_id).
+	print("\n-- 3b. rule_id identity preserved after edit (in-place mutation) --")
+	var same_id_after_edit: bool = false
+	for r in after_edit:
+		if r["rule_id"] == new_rule_id and r["text"] == "禁止政治敏感话题":
+			same_id_after_edit = true
+			break
+	if not same_id_after_edit:
+		failures.append(
+			"RULES-3b: rule_id '" + new_rule_id + "' not found with updated text "
+			+ "after edit – edit_rule() may be doing remove-then-add instead of in-place mutation"
+		)
+	else:
+		print("  PASS: rule_id '" + new_rule_id + "' still present with updated text after edit_rule()")
+
+	# Verify the total rule count did NOT change after an edit (in-place mutation)
+	var count_before_edit: int = before_count + 1  # added one rule above
+	if after_edit.size() != count_before_edit:
+		failures.append(
+			"RULES-3b-COUNT: Rule count changed from " + str(count_before_edit)
+			+ " to " + str(after_edit.size()) + " after edit_rule() – should stay the same"
+		)
+	else:
+		print("  PASS: Rule count unchanged after edit (" + str(after_edit.size()) + " rules)")
+
 	# ── 4. remove_rule() removes the rule ──────────────────────────────────────
 	print("\n-- 4. remove_rule() removes rule --")
 	var fires_before_remove: int = _rules_changed_fires[0]
