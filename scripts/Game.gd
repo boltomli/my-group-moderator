@@ -59,6 +59,9 @@ extends Control
 @onready var vote_topic_input: LineEdit = $VoteCreatePanel/VoteTopicInput
 @onready var vote_status_label: Label = $VoteCreatePanel/VoteStatusLabel
 
+# ── Ban duration panel ────────────────────────────────────────────────────────
+@onready var ban_duration_panel: Panel = $BanDurationPanel
+
 # ── Feed state ────────────────────────────────────────────────────────────────
 # feed_items: Array[Dictionary] – chronological chat entries shown in the feed.
 # Each entry: { id, type, text, actionable, resolved, event_data? }
@@ -198,6 +201,7 @@ func _connect_signals() -> void:
 	MemberGenerator.member_left.connect(_on_member_left)
 	# Moderation signals
 	ModerationManager.member_banned.connect(_on_member_banned)
+	ModerationManager.member_permanently_banned.connect(_on_member_permanently_banned)
 	ModerationManager.member_ban_expired.connect(_on_member_ban_expired)
 	ModerationManager.member_kicked.connect(_on_member_kicked)
 	ModerationManager.newcomer_invited.connect(_on_newcomer_invited)
@@ -1480,10 +1484,44 @@ func _on_member_left(member: Dictionary) -> void:
 func _on_btn_ban_pressed() -> void:
 	if selected_roster_member_id == -1:
 		return
-	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, 3)
+	# Show the ban duration selection panel instead of applying a hardcoded 3-day ban.
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = true
+
+# ── Ban duration handlers ─────────────────────────────────────────────────────
+
+func _apply_ban_with_duration(duration_days: int) -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, duration_days)
 	if ok:
 		selected_roster_member_id = -1
 		_refresh_roster()
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
+
+func _on_ban_duration_1day_pressed() -> void:
+	_apply_ban_with_duration(1)
+
+func _on_ban_duration_3days_pressed() -> void:
+	_apply_ban_with_duration(3)
+
+func _on_ban_duration_7days_pressed() -> void:
+	_apply_ban_with_duration(7)
+
+func _on_ban_duration_permanent_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_permanent_ban(selected_roster_member_id)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
+
+func _on_ban_duration_cancel_pressed() -> void:
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
 
 func _on_btn_kick_pressed() -> void:
 	if selected_roster_member_id == -1:
@@ -1520,6 +1558,17 @@ func _on_member_banned(member: Dictionary, duration_days: int) -> void:
 		"🔇 " + member.get("username", "成员") + " 临时封禁 " + str(duration_days) + " 天"
 	)
 	_show_notification(member.get("username", "成员") + " 已被临时封禁")
+	_refresh_roster()
+	_update_registration_status()
+
+func _on_member_permanently_banned(member: Dictionary) -> void:
+	var banned_id: int = member.get("id", -1)
+	if banned_id != -1:
+		_close_dm_if_counterpart_left(banned_id)
+	_push_feed_system(
+		"⛔ " + member.get("username", "成员") + " 永久封禁"
+	)
+	_show_notification(member.get("username", "成员") + " 已被永久封禁")
 	_refresh_roster()
 	_update_registration_status()
 

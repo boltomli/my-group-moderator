@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://bandurationverifier001"]
+
+[ext_resource type="Script" path="res://scripts/BanDurationVerifier.gd" id="1_bdr"]
+
+[node name="BanDurationVerifier" type="Node"]
+script = ExtResource("1_bdr")

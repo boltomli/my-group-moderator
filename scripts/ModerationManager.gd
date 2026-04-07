@@ -18,6 +18,7 @@ extends Node
 ##   - GameState for aggregate stat sync
 
 signal member_banned(member: Dictionary, duration_days: int)
+signal member_permanently_banned(member: Dictionary)
 signal member_ban_expired(member: Dictionary)
 signal member_kicked(member: Dictionary)
 signal newcomer_invited(member: Dictionary)
@@ -152,11 +153,51 @@ func apply_temp_ban(member_id: int, duration_days: int) -> bool:
 	)
 	return true
 
+## Apply a permanent ban to a member.
+## Immediately removes them from the active roster; NEVER auto-restored.
+## The ban entry is marked with permanent=true and has no expire_day.
+## Returns true if the ban was applied, false if the member is not found.
+func apply_permanent_ban(member_id: int) -> bool:
+	# Guard: member must be active
+	var member: Dictionary = MemberGenerator.get_member(member_id)
+	if member.is_empty():
+		return false
+
+	# Guard: do not double-ban an already-banned member
+	for ban in active_bans:
+		if ban["member_id"] == member_id:
+			return false
+
+	active_bans.append({
+		"member_id": member_id,
+		"member_data": member.duplicate(true),
+		"expire_day": -1,       # sentinel: no expiry
+		"permanent": true
+	})
+
+	# Remove from active roster immediately
+	MemberGenerator.remove_member(member_id)
+	# Remove observer record if this member was in observer state
+	_remove_observer_record(member_id)
+	# Sync aggregate count
+	GameState.member_count = MemberGenerator.get_member_count()
+	GameState.stats_changed.emit()
+
+	member_permanently_banned.emit(member)
+	moderation_action_logged.emit(
+		"⛔ " + member.get("username", "成员") + " 被永久封禁"
+	)
+	return true
+
 ## Called on day advance to check if any temp bans have expired.
 ## Restores members whose ban window has passed.
+## Permanent bans (permanent=true) are never auto-restored.
 func check_ban_expirations() -> void:
 	var expired: Array[Dictionary] = []
 	for ban in active_bans:
+		# Skip permanent bans – they never auto-expire.
+		if ban.get("permanent", false):
+			continue
 		if ban["expire_day"] <= GameState.current_day:
 			expired.append(ban)
 

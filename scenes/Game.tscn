@@ -704,6 +704,73 @@ grow_vertical = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_button")
 text = "重新开始"
 
+[node name="BanDurationPanel" type="Panel" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -120.0
+offset_right = 150.0
+offset_bottom = 120.0
+grow_horizontal = 2
+grow_vertical = 2
+z_index = 100
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="BanDurationTitle" type="Label" parent="BanDurationPanel"]
+layout_mode = 1
+offset_left = 15.0
+offset_top = 10.0
+offset_right = 285.0
+offset_bottom = 36.0
+theme_override_font_sizes/font_size = 15
+text = "🔇 选择封禁时长"
+
+[node name="BanDurationButtons" type="VBoxContainer" parent="BanDurationPanel"]
+layout_mode = 1
+offset_left = 15.0
+offset_top = 45.0
+offset_right = 285.0
+offset_bottom = 195.0
+theme_override_constants/separation = 6
+
+[node name="BtnBan1Day" type="Button" parent="BanDurationPanel/BanDurationButtons"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 13
+text = "1 天"
+
+[node name="BtnBan3Days" type="Button" parent="BanDurationPanel/BanDurationButtons"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 13
+text = "3 天"
+
+[node name="BtnBan7Days" type="Button" parent="BanDurationPanel/BanDurationButtons"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 13
+text = "7 天"
+
+[node name="BtnBanPermanent" type="Button" parent="BanDurationPanel/BanDurationButtons"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 13
+text = "永久"
+
+[node name="BtnBanCancel" type="Button" parent="BanDurationPanel"]
+layout_mode = 1
+offset_left = 15.0
+offset_top = 204.0
+offset_right = 285.0
+offset_bottom = 230.0
+theme_override_font_sizes/font_size = 12
+text = "取消"
+
 [connection signal="pressed" from="TopBar/MenuBtn" to="." method="_on_menu_pressed"]
 [connection signal="pressed" from="TopBar/PacingBar/BtnPause" to="." method="_on_pacing_pause_pressed"]
 [connection signal="pressed" from="TopBar/PacingBar/BtnNormal" to="." method="_on_pacing_normal_pressed"]
@@ -723,3 +790,8 @@ text = "重新开始"
 [connection signal="pressed" from="VoteCreatePanel/VoteActionsRow/BtnConfirmVote" to="." method="_on_btn_confirm_vote_pressed"]
 [connection signal="pressed" from="VoteCreatePanel/VoteActionsRow/BtnCancelVote" to="." method="_on_btn_cancel_vote_pressed"]
 [connection signal="pressed" from="MainSplit/LeftPane/RulesPanel/RulesAddRow/BtnAddRule" to="." method="_on_btn_add_rule_pressed"]
+[connection signal="pressed" from="BanDurationPanel/BanDurationButtons/BtnBan1Day" to="." method="_on_ban_duration_1day_pressed"]
+[connection signal="pressed" from="BanDurationPanel/BanDurationButtons/BtnBan3Days" to="." method="_on_ban_duration_3days_pressed"]
+[connection signal="pressed" from="BanDurationPanel/BanDurationButtons/BtnBan7Days" to="." method="_on_ban_duration_7days_pressed"]
+[connection signal="pressed" from="BanDurationPanel/BanDurationButtons/BtnBanPermanent" to="." method="_on_ban_duration_permanent_pressed"]
+[connection signal="pressed" from="BanDurationPanel/BtnBanCancel" to="." method="_on_ban_duration_cancel_pressed"]
