@@ -1,0 +1,34 @@
+{
+  "featureId": "m3-persistence",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "6cd46ab644a3ab4a6c75088950e21153025b34c1",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The added verifier scene/script is substantial, but the feature still does not satisfy the requested persistence contract. The prior scrutiny issues remain unfixed: production persistence still omits a dedicated permanent_bans field, and the verifier still validates permanent bans only through active_bans entries rather than asserting the required field exists and round-trips.",
+    "issues": [
+      {
+        "file": "scripts/ModerationManager.gd",
+        "line": 1027,
+        "severity": "blocking",
+        "description": "ModerationManager.get_save_data() serializes admin_members and pinned_messages, but there is still no permanent_bans key anywhere in the returned save payload. The feature description explicitly required persisting VoteManager active_votes/closed_votes plus ModerationManager admin_members/pinned_messages/permanent_bans, so the production save schema still does not match the contract."
+      },
+      {
+        "file": "scripts/ModerationManager.gd",
+        "line": 1087,
+        "severity": "blocking",
+        "description": "ModerationManager.load_save_data() restores admin_members and pinned_messages via data.get(...), but it still has no code path for loading a permanent_bans field. As a result, the explicitly requested permanent_bans schema cannot round-trip through load/save as specified."
+      },
+      {
+        "file": "scripts/M3PersistenceVerifier.gd",
+        "line": 458,
+        "severity": "blocking",
+        "description": "The verifier's permanent-ban coverage checks only active_bans/permanent=true and the full-save suite only asserts active_bans contains a permanent flag. There is still no assertion anywhere in the verifier for existence or round-trip fidelity of a permanent_bans field, so the prior scrutiny finding remains unresolved and the verifier does not validate the feature contract as written."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the mission context, prior synthesis, worker handoff/transcript skeleton, commit 6cd46ab644a3ab4a6c75088950e21153025b34c1 diff, and the current SaveManager/ModerationManager/VoteManager/M3PersistenceVerifier code. The previous persistence scrutiny failures for permanent_bans are still present in both production code and verifier coverage, so this feature remains a fail."
+}

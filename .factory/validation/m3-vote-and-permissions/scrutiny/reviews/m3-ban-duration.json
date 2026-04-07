@@ -1,0 +1,28 @@
+{
+  "featureId": "m3-ban-duration",
+  "reviewedAt": "2026-04-07T18:32:24Z",
+  "commitId": "92a73017fd0ce64628b1113da128bddc987aedc5",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds the duration picker UI and a distinct permanent-ban path, but the core ban API still violates the contract because permanent bans remain indistinguishable from not-banned via get_ban_remaining_days(). The verifier also encodes the wrong sentinel expectation, so it does not catch this mismatch.",
+    "issues": [
+      {
+        "severity": "blocking",
+        "file": "scripts/ModerationManager.gd",
+        "description": "get_ban_remaining_days() returns expire_day - current_day for all bans, so permanent bans with expire_day = -1 produce -1 or lower. This collides with the method's own not-banned sentinel and the prior scrutiny issue remains unfixed, violating the ban-duration API contract for permanent bans.",
+        "line": 239
+      },
+      {
+        "severity": "blocking",
+        "file": "scripts/BanDurationVerifier.gd",
+        "description": "The verifier asserts that permanent bans should use expire_day = -1, which bakes in the incorrect sentinel behavior instead of checking the contract requirement that permanent bans remain distinguishable from not-banned through the public API. As a result, BDR-003 can pass while the production API is still wrong.",
+        "line": 222
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the handoff, transcript skeleton, diff, production code, verifier, and prior scrutiny synthesis for m3-ban-duration. The prior blocking issue is still present: permanent bans still map to the same remaining-days sentinel as not-banned, and the verifier was written around that broken behavior rather than detecting it."
+}

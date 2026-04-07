@@ -1,0 +1,21 @@
+{
+  "milestone": "xm-integration",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "XM-INT-001",
+    "XM-INT-002",
+    "XM-INT-003",
+    "XM-SAV-001"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [],
+  "previousRound": null
+}

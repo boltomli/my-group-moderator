@@ -1,0 +1,28 @@
+{
+  "featureId": "m3-vote-system",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "b3c4f65",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds VoteManager, UI wiring, action dispatch, autoload registration, and a verifier, but two previously reported lifecycle bugs are still present in the current code. Player-created votes are auto-closed immediately instead of remaining active, and the expiration path still bypasses `close_vote()` and outcome determination.",
+    "issues": [
+      {
+        "file": "scripts/Game.gd",
+        "line": 1853,
+        "severity": "blocking",
+        "description": "`_on_btn_confirm_vote_pressed()` creates a vote and then immediately tallies and closes it after one frame. That means player-created votes never persist in `active` state for later participation or expiry handling, which does not match the required vote lifecycle or the prior scrutiny issue that explicitly required removing the immediate close."
+      },
+      {
+        "file": "scripts/VoteManager.gd",
+        "line": 151,
+        "severity": "blocking",
+        "description": "`check_vote_expirations()` still removes expired votes directly from `active_votes`, marks them `expired`, and appends them to `closed_votes` without calling `close_vote(vote_id)`. As a result, expiring votes never go through the canonical closure path, never compute a passed/rejected outcome before closure, and never dispatch result actions via the specified close flow."
+      }
+    ]
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed the handoff, transcript skeleton, skill, prior scrutiny synthesis, commit diff, and current implementation for `m3-vote-system`. The same two blocking vote-lifecycle mismatches from the earlier scrutiny round are still present, so this feature remains a fail."
+}
