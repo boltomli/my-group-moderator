@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://observervisualverifier01"]
+
+[ext_resource type="Script" path="res://scripts/ObserverVisualVerifier.gd" id="1_script"]
+
+[node name="ObserverVisualVerifier" type="Node"]
+script = ExtResource("1_script")

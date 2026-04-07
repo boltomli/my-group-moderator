@@ -532,6 +532,7 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 			"text": text,
 			"username": username,
 			"avatar_seed": avatar_seed,
+			"speaker_member_id": speaker_member.get("id", -1),
 			"actionable": is_last_turn,
 			"resolved": false,
 			"event_instance_id": instance_id,
@@ -606,6 +607,7 @@ func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
 		"text": bubble_text,
 		"username": username,
 		"avatar_seed": avatar_seed,
+		"speaker_member_id": speaker_member.get("id", -1),
 		"actionable": true,
 		"resolved": false,
 		"event_data": event_data,
@@ -820,6 +822,9 @@ func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bo
 	# Colored circle panel using avatar_seed for hue.
 	var avatar_seed: int = entry.get("avatar_seed", 0)
 	var username: String = entry.get("username", "")
+	var speaker_member_id: int = entry.get("speaker_member_id", -1)
+	# Check if the speaker is an observer (read-only newcomer)
+	var is_observer_speaker: bool = speaker_member_id > 0 and ModerationManager.is_observer(speaker_member_id)
 
 	var avatar_panel: Panel = Panel.new()
 	avatar_panel.name = "AvatarNode"
@@ -872,11 +877,24 @@ func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bo
 	name_lbl.clip_text = true
 	if username != "":
 		name_lbl.text = username
-		name_lbl.modulate = Color(0.60, 0.85, 1.0, 0.90)
+		# Observer members get greyed-out nickname to visually distinguish them
+		if is_observer_speaker:
+			name_lbl.modulate = Color(0.55, 0.55, 0.60, 0.75)
+		else:
+			name_lbl.modulate = Color(0.60, 0.85, 1.0, 0.90)
 	else:
 		name_lbl.text = "群友"
 		name_lbl.modulate = Color(0.55, 0.65, 0.75, 0.70)
 	name_row.add_child(name_lbl)
+
+	# Observer badge: show "观察中" tag next to nickname (M2-OBS-001)
+	if is_observer_speaker:
+		var obs_badge: Label = Label.new()
+		obs_badge.name = "ObserverBadge"
+		obs_badge.text = "观察中"
+		obs_badge.add_theme_font_size_override("font_size", 9)
+		obs_badge.modulate = Color(0.65, 0.65, 0.70, 0.85)
+		name_row.add_child(obs_badge)
 
 	# Actionable indicator (shown in name row to keep layout clean)
 	if is_actionable and not is_resolved:
