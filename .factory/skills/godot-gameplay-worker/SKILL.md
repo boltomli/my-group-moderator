@@ -15,10 +15,62 @@ Use this skill for mission features that change:
 - roster and moderation behavior
 - admin/private-chat behavior
 - save/load compatibility for redesigned gameplay state
+- chat bubble feed presentation and multi-turn dialogue rendering
+- ContentProvider dialogue data abstraction and JSON mock templates
+- event → real management action dispatch (rules, bans, kicks, mute)
+- global mute mechanism
+- voting system (VoteManager) and NPC voting behavior
+- NPC admin appointment, autonomous actions, and permission enforcement
+- message pinning
+- granular ban duration selection
+- player override of admin decisions
 
 ## Required Skills
 
 None.
+
+## New Autoloads in This Mission
+
+If your feature creates a new autoload (ContentProvider, VoteManager), you MUST register it in `project.godot` under `[autoload]`. The format is:
+```
+ContentProvider="*res://scripts/ContentProvider.gd"
+VoteManager="*res://scripts/VoteManager.gd"
+```
+Place new autoloads AFTER existing ones. Check `project.godot` before adding to avoid duplicates.
+
+## Dialogue Data Format (ContentProvider)
+
+The `data/dialogues/` directory contains JSON files with dialogue templates. Structure:
+```json
+{
+  "dialogues": {
+    "event_id": {
+      "major": true,
+      "turns": [
+        { "speaker_role": "member1", "text": "聊天内容..." },
+        { "speaker_role": "member2", "text": "回复内容..." },
+        { "speaker_role": "bystander", "text": "旁观者评论..." }
+      ]
+    }
+  }
+}
+```
+- `speaker_role`: "member1" | "member2" | "bystander" | "system". member1/member2 map to event_data's member1_id/member2_id. bystander picks a random active non-observer member.
+- `major: true` → multi-turn dialogue (≥ 2 turns). `major: false` → single bubble.
+- Minor events have exactly 1 turn.
+
+## Action Dispatch Format (M2+)
+
+Event choices can include an `action` field:
+```json
+{
+  "text": "封禁该成员",
+  "outcomes": [{"stat": "reputation", "amount": 5}],
+  "action": {"type": "temp_ban", "target": "member1", "duration": 3}
+}
+```
+Action types: `add_rule`, `edit_rule`, `remove_rule`, `temp_ban`, `kick`, `global_mute`, `trigger_vote`.
+`target` references speaker_role ("member1", "member2") resolved to actual member_id at dispatch time.
 
 ## Work Procedure
 

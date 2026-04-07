@@ -35,6 +35,7 @@ func save_game(slot: int, game_node = null) -> bool:
 		"achievements": SteamManager.save_achievements_to_save(),
 		"event_state": EventManager.get_save_data(),
 		"moderation_state": ModerationManager.get_save_data(),
+		"vote_state": VoteManager.get_save_data(),
 		"shell_state": shell_state
 	}
 	
@@ -108,6 +109,12 @@ func load_game(slot: int) -> bool:
 		ModerationManager.load_save_data(save_data["moderation_state"])
 	else:
 		ModerationManager.reset()
+
+	# Restore vote state (safe-defaults for legacy saves that lack it – M3-CMP-001).
+	if save_data.has("vote_state"):
+		VoteManager.load_save_data(save_data["vote_state"])
+	else:
+		VoteManager.reset()
 	
 	# Store shell state to be consumed by Game._ready() after scene load.
 	_pending_shell_state = save_data.get("shell_state", {})

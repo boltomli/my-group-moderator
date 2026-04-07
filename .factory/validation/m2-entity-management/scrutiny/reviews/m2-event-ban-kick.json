@@ -1,0 +1,21 @@
+{
+  "featureId": "m2-event-ban-kick",
+  "reviewedAt": "2026-04-08T00:49:40.0736500+08:00",
+  "commitId": "994e2fe",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "No blocking correctness issues found for M2-BAN-001/002/003. The underlying action dispatch in Game.gd resolves member-role targets from event_data and calls ModerationManager.apply_temp_ban()/kick_member() correctly, while the feature commit adds a focused EventBanVerifier that exercises the real Game.tscn path against representative moderation events and checks ban expiry/permanent-kick semantics.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The godot-gameplay-worker skill does not explicitly mention that some milestone features may be verifier-only when the production behavior was already implemented by prerequisite features. The worker spent time rediscovering that m2-action-dispatch already satisfied the runtime ban/kick behavior before concluding this feature's deliverable was a dedicated verifier.",
+      "evidence": "Skill: D:\\exp\\my-group-moderator\\.factory\\skills\\godot-gameplay-worker\\SKILL.md focuses on implementation flow generally. Transcript skeleton for worker eb1824a4-16ef-4abe-87bd-1cda6c367c9a shows repeated exploration of Game.gd/events.json/ActionDispatchVerifier before creating EventBanVerifier, and the handoff.skillFeedback.suggestedChanges says the skill could note when work is primarily creating a focused verifier because the dispatch layer is already complete."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed commit 994e2fe, the worker handoff, transcript skeleton, and the relevant runtime files. The feature is a pass: EventBanVerifier is aligned with the validation contract and the existing Game.gd/ModerationManager behavior for event-triggered temp bans and kicks. I found no blocking mismatch between implementation and verifier coverage for M2-BAN-001/002/003."
+}

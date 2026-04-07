@@ -1,0 +1,15 @@
+{
+  "featureId": "m2-observer-visual",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "4bd51ad",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "Implementation satisfies both observer visual distinction and bystander exclusion requirements. `speaker_member_id` is propagated into bubble entries, `_render_feed_bubble()` applies the observer badge/grey nickname only for observer speakers, and `_resolve_turn_speaker_member()` excludes observers from bystander selection. `ObserverVisualVerifier` exercises the real `Game.tscn` path for both assertions.",
+    "issues": []
+  },
+  "sharedStateObservations": [],
+  "addressesFailureFrom": null,
+  "summary": "Reviewed commit `4bd51ad` for `m2-observer-visual`. No blocking correctness issues found for M2-OBS-001 or M2-OBS-002, and verifier coverage matches the implementation."
+}

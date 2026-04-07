@@ -12,9 +12,9 @@ var delayed_consequences: Array[Dictionary] = []
 var cooldown_days: int = 30
 
 # ── Cadence configuration ─────────────────────────────────────────────────────
-# Target 2-4 new actionable items surfaced per logical day at baseline.
-const MIN_ITEMS_PER_DAY: int = 2
-const MAX_ITEMS_PER_DAY: int = 4
+# Target 1-2 new actionable items surfaced per logical day at baseline.
+const MIN_ITEMS_PER_DAY: int = 1
+const MAX_ITEMS_PER_DAY: int = 2
 
 # How many items we have already surfaced in the current logical day.
 # Owned by GameState._items_surfaced_today; accessed via GameState.
@@ -104,7 +104,7 @@ func trigger_random_event(members: Array) -> Dictionary:
 	GameState.on_item_surfaced()
 	return event_data
 
-# Surface the 2-4 actionable items for the start of a new logical day.
+# Surface the 1-2 actionable items for the start of a new logical day.
 # Called from Game.gd when a day advances under auto-progression.
 func surface_day_events(members: Array) -> int:
 	var target_count: int = randi_range(MIN_ITEMS_PER_DAY, MAX_ITEMS_PER_DAY)
@@ -136,7 +136,17 @@ func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 	if not prepared.has("instance_id") or prepared["instance_id"] == "":
 		prepared["instance_id"] = prepared.get("id", "evt") + "_" + str(Time.get_ticks_usec()) + "_" + str(randi())
 	
+	# Attach dialogue data from ContentProvider so consumers can render
+	# chat-bubble sequences without reading JSON directly.
+	var dialogue: Dictionary = ContentProvider.get_dialogue(prepared.get("id", ""))
+	prepared["dialogue"] = dialogue
+	
 	return prepared
+
+## Returns dialogue data for an event via ContentProvider.
+## This is the canonical path — callers must NOT read dialogue JSON directly.
+func get_event_dialogue(event_id: String) -> Dictionary:
+	return ContentProvider.get_dialogue(event_id)
 
 func resolve_event(event_id: String, choice_index: int) -> Dictionary:
 	# event_id here may be either an instance_id (new) or a template id (legacy).

@@ -1,0 +1,43 @@
+{
+  "groupId": "xm-integration-runtime",
+  "milestone": "xm-integration",
+  "surface": "godot-runtime",
+  "assertionsTested": [
+    "XM-INT-001",
+    "XM-INT-002",
+    "XM-INT-003",
+    "XM-SAV-001"
+  ],
+  "status": "pass",
+  "toolsUsed": [
+    "godot --path D:\\exp\\my-group-moderator --headless --quit-after 1 --verbose",
+    "godot --path D:\\exp\\my-group-moderator --headless --main-scene res://scenes/IntegrationVerifier.tscn --quit-after 20 --verbose"
+  ],
+  "results": [
+    {
+      "id": "XM-INT-001",
+      "status": "pass",
+      "evidence": "IntegrationVerifier reported a major event with 3 dialogue turns, rendered 3 bubble entries, applied a temp ban, and marked the actionable feed entry resolved."
+    },
+    {
+      "id": "XM-INT-002",
+      "status": "pass",
+      "evidence": "IntegrationVerifier created a vote from dialogue, forced a passing tally, then confirmed the resulting add_rule action executed."
+    },
+    {
+      "id": "XM-INT-003",
+      "status": "pass",
+      "evidence": "IntegrationVerifier observed an autonomous admin action appear in the feed and confirmed the underlying moderation effect on join requests."
+    },
+    {
+      "id": "XM-SAV-001",
+      "status": "pass",
+      "evidence": "IntegrationVerifier exercised SaveManager.save_game/load_game and restored dialogue speed, mute state, bans, rules, vote state, admin appointment, pins, and permanent_bans."
+    }
+  ],
+  "frictions": [
+    "Godot emitted non-fatal ObjectDB leak warnings for SceneTreeTimer instances after verifier exit."
+  ],
+  "blockers": [],
+  "notes": "Validation used the project headless verifier surface described in .factory/library/user-testing.md."
+}

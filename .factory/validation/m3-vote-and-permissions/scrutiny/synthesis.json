@@ -1,0 +1,114 @@
+{
+  "milestone": "m3-vote-and-permissions",
+  "round": 1,
+  "status": "fail",
+  "validatorsRun": {
+    "test": { "passed": true, "command": "godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose", "exitCode": 0 },
+    "typecheck": { "passed": true, "command": "godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose", "exitCode": 0 },
+    "lint": { "passed": true, "command": "godot --path D:\exp\my-group-moderator --headless --quit-after 1 --verbose", "exitCode": 0 }
+  },
+  "reviewsSummary": {
+    "total": 6,
+    "passed": 0,
+    "failed": 6,
+    "failedFeatures": [
+      "m3-vote-system",
+      "m3-npc-admin",
+      "m3-pin-messages",
+      "m3-ban-duration",
+      "m3-override",
+      "m3-persistence"
+    ]
+  },
+  "blockingIssues": [
+    {
+      "featureId": "m3-vote-system",
+      "severity": "blocking",
+      "description": "Player-created votes are closed immediately in Game._on_btn_confirm_vote_pressed(), so the UI never leaves a vote active for participation or explicit closure."
+    },
+    {
+      "featureId": "m3-vote-system",
+      "severity": "blocking",
+      "description": "VoteManager.check_vote_expirations() moves expired votes straight to closed status=expired without calling close_vote() or determining a passed/rejected outcome."
+    },
+    {
+      "featureId": "m3-npc-admin",
+      "severity": "blocking",
+      "description": "Autonomous admin actions are pushed only to the public feed and are not actually recorded in the admin log as required."
+    },
+    {
+      "featureId": "m3-npc-admin",
+      "severity": "blocking",
+      "description": "Admin-origin metadata is attached after admin-log rendering, so visible log rows do not get admin-origin treatment or override affordances."
+    },
+    {
+      "featureId": "m3-pin-messages",
+      "severity": "blocking",
+      "description": "Player pinning stores a transient UI row id instead of a stable source_feed_id, breaking linkage to the original feed message."
+    },
+    {
+      "featureId": "m3-pin-messages",
+      "severity": "blocking",
+      "description": "Admin autonomous pinning synthesizes colliding source_feed_id values for repeated same-day pins by the same admin."
+    },
+    {
+      "featureId": "m3-ban-duration",
+      "severity": "blocking",
+      "description": "ModerationManager.get_ban_remaining_days() returns -1 for permanent bans, colliding with the not-banned sentinel and breaking the API contract."
+    },
+    {
+      "featureId": "m3-override",
+      "severity": "blocking",
+      "description": "override_admin_action(\"reject_request\") fabricates a new member instead of restoring the originally rejected applicant."
+    },
+    {
+      "featureId": "m3-override",
+      "severity": "blocking",
+      "description": "override_admin_action(\"pin_message\") unpins the most recent message by admin name rather than the specific message tied to the clicked log entry."
+    },
+    {
+      "featureId": "m3-persistence",
+      "severity": "blocking",
+      "description": "Production persistence does not serialize the explicitly requested permanent_bans field; permanent bans are only embedded in active_bans."
+    },
+    {
+      "featureId": "m3-persistence",
+      "severity": "blocking",
+      "description": "M3PersistenceVerifier never asserts existence or round-trip of a permanent_bans field, so it does not validate the feature description as written."
+    }
+  ],
+  "appliedUpdates": [],
+  "suggestedGuidanceUpdates": [
+    {
+      "target": "skills",
+      "suggestion": "Strengthen the godot-gameplay-worker verifier guidance to require identity-preserving assertions whenever a UI action is supposed to undo or reference a specific prior action/message.",
+      "evidence": "m3-override and m3-pin-messages both passed local verifiers while using non-canonical identities, leading to wrong reversal/source tracking behavior.",
+      "isSystemic": true
+    },
+    {
+      "target": "AGENTS.md",
+      "suggestion": "Document that admin-log metadata must be attached before rendering so autonomous admin actions get the same visible treatment and affordances as other admin-log entries.",
+      "evidence": "m3-npc-admin rendered admin-origin metadata after row creation, so the visible log failed to show admin-origin state even though metadata existed in memory.",
+      "isSystemic": false
+    }
+  ],
+  "rejectedObservations": [
+    {
+      "observation": "Potential knowledge-base note about GDScript lambda capture semantics for primitive values versus arrays.",
+      "reason": "useful but not necessary to apply during scrutiny; better handled by orchestrator if repeated again"
+    },
+    {
+      "observation": "Worker transcript omitted some pre-read docs from the skill procedure.",
+      "reason": "process observation only; no factual repo/library update to apply now"
+    },
+    {
+      "observation": "Vote-system handoff/commit metadata inconsistency.",
+      "reason": "one-off metadata anomaly rather than a durable shared-state update"
+    },
+    {
+      "observation": "Ban API comment ambiguity for permanent bans.",
+      "reason": "superseded by the concrete blocking implementation bug already captured above"
+    }
+  ],
+  "previousRound": null
+}

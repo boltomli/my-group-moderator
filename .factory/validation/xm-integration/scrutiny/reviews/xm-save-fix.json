@@ -1,0 +1,21 @@
+{
+  "featureId": "xm-save-fix",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "83dc8b77ce1b9114a625d56a1f43babcc16b0ec9",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "pass",
+  "codeReview": {
+    "summary": "The fix directly addresses the prior blocker: XM-SAV-001 now exercises SaveManager.save_game()/load_game() instead of a hand-written save payload, sets up the targeted M1/M2/M3 state through production APIs, and removes the custom write helpers that previously bypassed the persistence boundary.",
+    "issues": []
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The godot-gameplay-worker skill still describes save/load round trips and avoiding proxy verifiers, but it does not explicitly require persistence verifiers to traverse the canonical SaveManager.save_game()/load_game() boundary when the feature under test is save compatibility. That omission matched the root cause of the original failed review.",
+      "evidence": "Prior failed review .factory/validation/xm-integration/scrutiny/reviews/xm-integration.json flagged scripts/IntegrationVerifier.gd for using _build_full_save_data()/_write_save_json() instead of SaveManager.save_game(). The skill file D:\\exp\\my-group-moderator\\.factory\\skills\\godot-gameplay-worker\\SKILL.md says to run a save/load round trip and avoid proxy verifiers, but does not explicitly require going through SaveManager.save_game()/load_game() for persistence assertions. The fix transcript then specifically reasoned about this boundary before rewriting XM-SAV-001."
+    }
+  ],
+  "addressesFailureFrom": ".factory/validation/xm-integration/scrutiny/reviews/xm-integration.json",
+  "summary": "Review passed: the fix adequately resolves the original XM-SAV-001 coverage gap by routing the verifier through the real SaveManager save/load path, removing the custom save-construction helpers, and preserving the intended M1/M2/M3 restoration assertions. No new blocking issues were found in the scoped fix review."
+}

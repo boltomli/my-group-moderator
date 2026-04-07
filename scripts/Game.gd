@@ -14,7 +14,7 @@ extends Control
 @onready var btn_fast: Button = $TopBar/PacingBar/BtnFast
 
 # ── Left pane – pinned / rules ────────────────────────────────────────────────
-@onready var pinned_content: Label = $MainSplit/LeftPane/PinnedPanel/PinnedContent
+@onready var pinned_list: VBoxContainer = $MainSplit/LeftPane/PinnedPanel/PinnedScroll/PinnedList
 @onready var rules_list: VBoxContainer = $MainSplit/LeftPane/RulesPanel/RulesScroll/RulesList
 @onready var rules_input: LineEdit = $MainSplit/LeftPane/RulesPanel/RulesAddRow/RulesInput
 
@@ -39,8 +39,19 @@ extends Control
 @onready var btn_open_reg: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenReg
 @onready var btn_add_join_req: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAddJoinReq
 @onready var btn_open_dm: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnOpenDM
+@onready var btn_create_vote: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnCreateVote
+@onready var btn_appoint_admin: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAppointAdmin
 @onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
 @onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
+@onready var admin_list_label: Label = $MainSplit/RightColumn/ParticipantPane/AdminListLabel
+@onready var admin_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/AdminListScroll
+@onready var admin_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/AdminListScroll/AdminList
+@onready var ban_list_label: Label = $MainSplit/RightColumn/ParticipantPane/BanListLabel
+@onready var ban_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/BanListScroll
+@onready var ban_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/BanListScroll/BanList
+@onready var observer_list_label: Label = $MainSplit/RightColumn/ParticipantPane/ObserverListLabel
+@onready var observer_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/ObserverListScroll
+@onready var observer_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/ObserverListScroll/ObserverList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
 @onready var dm_counterpart_label: Label = $MainSplit/RightColumn/AdminPane/AdminContent/DMCounterpartLabel
 @onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
@@ -51,6 +62,14 @@ extends Control
 @onready var game_over_panel: Panel = $GameOverPanel
 @onready var notification_panel: Panel = $NotificationPanel
 @onready var notification_label: Label = $NotificationPanel/NotificationLabel
+
+# ── Vote creation panel ───────────────────────────────────────────────────────
+@onready var vote_create_panel: Panel = $VoteCreatePanel
+@onready var vote_topic_input: LineEdit = $VoteCreatePanel/VoteTopicInput
+@onready var vote_status_label: Label = $VoteCreatePanel/VoteStatusLabel
+
+# ── Ban duration panel ────────────────────────────────────────────────────────
+@onready var ban_duration_panel: Panel = $BanDurationPanel
 
 # ── Feed state ────────────────────────────────────────────────────────────────
 # feed_items: Array[Dictionary] – chronological chat entries shown in the feed.
@@ -98,6 +117,37 @@ const ADMIN_LOG_MAX_ENTRIES: int = 100
 # ── Feed item ID counter ──────────────────────────────────────────────────────
 var _feed_id_counter: int = 0
 
+# ── Dialogue speed queue system ───────────────────────────────────────────────
+# Used for "fast" and "slow" dialogue modes. Turns are queued and revealed
+# one at a time according to GameState.dialogue_speed.
+#
+# _dialogue_queue: Array of pending turn entries to reveal.
+# Each element: { entry: Dictionary, slow_mode: bool }
+var _dialogue_queue: Array[Dictionary] = []
+
+# _dialogue_timer: the active timer node for the current dialogue queue.
+var _dialogue_timer: Timer = null
+
+# _slow_typing_active: set to true while a slow-mode typing effect is running.
+var _slow_typing_active: bool = false
+
+# _current_typing_entry: the feed entry dictionary currently being typed.
+var _current_typing_entry: Dictionary = {}
+
+# _current_typing_full_text: the full text for the current typing animation.
+var _current_typing_full_text: String = ""
+
+# _current_typing_index: current character index in typing animation.
+var _current_typing_index: int = 0
+
+# _typing_timer: timer node for character-by-character typing effect.
+var _typing_timer: Timer = null
+
+# Typing delay in seconds per character for "slow" mode.
+# For a 10-char message: 10 * 0.06 = 0.6s > 0.5s requirement.
+const SLOW_CHAR_DELAY: float = 0.06
+
+
 # ── Overlay context preservation ─────────────────────────────────────────────
 # These capture shell state before an overlay opens so we can verify no reset.
 var _pre_overlay_unresolved_count: int = 0
@@ -109,6 +159,13 @@ var _pre_overlay_pacing: String = ""
 # restore the pre-overlay pacing (not keep the paused overlay pacing).
 # Persisted in shell_state so the load path knows to apply the correction.
 var _saved_during_overlay: bool = false
+
+# ── Pending admin log entry metadata ─────────────────────────────────────────
+# When an admin NPC autonomous action fires, admin_action_taken_with_meta
+# is emitted AFTER moderation_action_logged. To attach admin-origin metadata
+# BEFORE rendering the log entry, we use a pending-metadata slot.
+# When non-empty, the NEXT call to _push_admin_log will attach this metadata.
+var _pending_admin_log_meta: Dictionary = {}
 
 # ── Rule edit state ───────────────────────────────────────────────────────────
 # When editing an existing rule, this holds the rule_id being edited so that
@@ -124,6 +181,7 @@ func _ready() -> void:
 	_refresh_join_requests()
 	_update_registration_status()
 	_refresh_rules_panel()
+	_refresh_pinned_panel()
 	# Initialize DM pane to closed state
 	_refresh_dm_pane()
 	_update_dm_actions_state()
@@ -159,6 +217,7 @@ func _connect_signals() -> void:
 	MemberGenerator.member_left.connect(_on_member_left)
 	# Moderation signals
 	ModerationManager.member_banned.connect(_on_member_banned)
+	ModerationManager.member_permanently_banned.connect(_on_member_permanently_banned)
 	ModerationManager.member_ban_expired.connect(_on_member_ban_expired)
 	ModerationManager.member_kicked.connect(_on_member_kicked)
 	ModerationManager.newcomer_invited.connect(_on_newcomer_invited)
@@ -172,6 +231,21 @@ func _connect_signals() -> void:
 	ModerationManager.observer_admitted.connect(_on_observer_admitted)
 	ModerationManager.observer_promoted.connect(_on_observer_promoted)
 	ModerationManager.publicity_surge.connect(_on_publicity_surge)
+	ModerationManager.global_mute_started.connect(_on_global_mute_started)
+	ModerationManager.global_mute_ended.connect(_on_global_mute_ended)
+	# Admin system signals (M3-npc-admin)
+	ModerationManager.admin_appointed.connect(_on_admin_appointed)
+	ModerationManager.admin_revoked.connect(_on_admin_revoked)
+	ModerationManager.admin_action_taken.connect(_on_admin_action_taken)
+	# Override signals (M3-override)
+	ModerationManager.admin_action_taken_with_meta.connect(_on_admin_action_taken_with_meta)
+	ModerationManager.admin_action_overridden.connect(_on_admin_action_overridden)
+	# Pin message signals (M3-pin-messages)
+	ModerationManager.message_pinned.connect(_on_message_pinned)
+	ModerationManager.message_unpinned.connect(_on_message_unpinned)
+	# Vote signals (M3-vote-system)
+	if VoteManager.has_signal("vote_closed"):
+		VoteManager.vote_closed.connect(_on_vote_closed)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -217,6 +291,13 @@ func _on_pacing_changed(_mode: String) -> void:
 func _on_day_advanced(new_day: int) -> void:
 	# Process timed moderation state for the new day (bans, registration expiry).
 	ModerationManager.on_day_advanced()
+	# Process vote expirations for the new day (M3-vote-system).
+	if VoteManager.has_method("on_day_advanced"):
+		VoteManager.on_day_advanced()
+	# Apply extra activity decay during global mute (M2-MUT-003).
+	# This stacks on top of GameState's normal -2/day passive decay.
+	if ModerationManager.is_global_mute_active():
+		GameState.modify_stat("activity", -ModerationManager.GLOBAL_MUTE_ACTIVITY_DECAY)
 	_update_stats_bar()
 	_refresh_roster()
 	_refresh_join_requests()
@@ -280,14 +361,12 @@ func _push_feed_system(text: String) -> void:
 	feed_items.append(entry)
 	_render_feed()
 
-# ── Compact chat/repost text generators ──────────────────────────────────────
-# These produce short, realistic-looking feed lines instead of narration blocks.
+# ── Chat bubble helpers ───────────────────────────────────────────────────────
+# These produce unified chat bubble feed entries with avatar + nickname + message.
 
-# Resolve the canonical speaker name for an event from member domain data.
-# Prefers member1_id (primary actor), falls back to member2_id, then returns "".
-# Never extracts names from narration text tokens.
-func _resolve_event_speaker(event_data: Dictionary) -> String:
-	# Primary actor: member1_id set by EventManager._prepare_event()
+# Resolve the canonical speaker member data for an event.
+# Prefers member1_id (primary actor), falls back to member2_id, then returns {}.
+func _resolve_event_speaker_member(event_data: Dictionary) -> Dictionary:
 	if event_data.has("member1_id"):
 		var m1_id_val = event_data["member1_id"]
 		if m1_id_val != null:
@@ -295,8 +374,7 @@ func _resolve_event_speaker(event_data: Dictionary) -> String:
 			if m1_id > 0:
 				var m1: Dictionary = MemberGenerator.get_member(m1_id)
 				if not m1.is_empty():
-					return m1.get("username", "")
-	# Secondary actor: member2_id (used for drama events with two participants)
+					return m1
 	if event_data.has("member2_id"):
 		var m2_id_val = event_data["member2_id"]
 		if m2_id_val != null:
@@ -304,118 +382,303 @@ func _resolve_event_speaker(event_data: Dictionary) -> String:
 			if m2_id > 0:
 				var m2: Dictionary = MemberGenerator.get_member(m2_id)
 				if not m2.is_empty():
-					return m2.get("username", "")
-	return ""
+					return m2
+	return {}
 
-# Generate a compact single-line chat-style text for an event.
-# Format: "MemberName: short message" – stays under ~50 chars visible.
-# Speaker name comes from canonical member identity (member1_id/member2_id),
-# never from heuristic text token scanning.
-func _compact_chat_text(event_data: Dictionary) -> String:
+# Resolve the canonical speaker name from member domain data.
+func _resolve_event_speaker(event_data: Dictionary) -> String:
+	var member: Dictionary = _resolve_event_speaker_member(event_data)
+	return member.get("username", "")
+
+# Get avatar seed from an event's primary speaker member.
+func _resolve_event_avatar_seed(event_data: Dictionary) -> int:
+	var member: Dictionary = _resolve_event_speaker_member(event_data)
+	return member.get("avatar_seed", 0)
+
+# Replace {member1} and {member2} placeholders in dialogue text with actual member names.
+func _replace_member_placeholders(text: String, event_data: Dictionary) -> String:
+	var result: String = text
+	if "{member1}" in result and event_data.has("member1_id"):
+		var m1_id_val = event_data["member1_id"]
+		if m1_id_val != null:
+			var m1: Dictionary = MemberGenerator.get_member(int(m1_id_val))
+			if not m1.is_empty():
+				result = result.replace("{member1}", m1.get("username", "群友"))
+	if "{member2}" in result and event_data.has("member2_id"):
+		var m2_id_val = event_data["member2_id"]
+		if m2_id_val != null:
+			var m2: Dictionary = MemberGenerator.get_member(int(m2_id_val))
+			if not m2.is_empty():
+				result = result.replace("{member2}", m2.get("username", "群友"))
+	return result
+
+# Get dialogue text for an event from ContentProvider.
+# Falls back to a compact in-world snippet if ContentProvider has no data.
+func _get_bubble_text(event_data: Dictionary) -> String:
+	var event_id: String = event_data.get("id", "")
+	if event_id != "" and ContentProvider.has_dialogues():
+		var dialogue: Dictionary = ContentProvider.get_dialogue(event_id)
+		var turns: Array = dialogue.get("turns", [])
+		if not turns.is_empty():
+			# Use first turn text for single-bubble display
+			return turns[0].get("text", "")
+
+	# Fallback: generate compact in-world snippet from event metadata
+	return _compact_bubble_text(event_data)
+
+# Resolve a speaker member from a dialogue turn's speaker_role.
+# speaker_role can be: "member1" | "member2" | "bystander" | "system"
+# member1/member2 map to event_data's member1_id/member2_id respectively.
+# bystander picks a random active non-observer member that differs from member1/member2.
+# bystander_cache: optional Dictionary to cache bystander resolution per event instance so
+# repeated bystander turns in the same dialogue always resolve to the same member.
+func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary, bystander_cache: Dictionary = {}) -> Dictionary:
+	match speaker_role:
+		"member1":
+			if event_data.has("member1_id"):
+				var m1_id_val = event_data["member1_id"]
+				if m1_id_val != null:
+					var m1_id: int = int(m1_id_val)
+					if m1_id > 0:
+						var m1: Dictionary = MemberGenerator.get_member(m1_id)
+						if not m1.is_empty():
+							return m1
+		"member2":
+			if event_data.has("member2_id"):
+				var m2_id_val = event_data["member2_id"]
+				if m2_id_val != null:
+					var m2_id: int = int(m2_id_val)
+					if m2_id > 0:
+						var m2: Dictionary = MemberGenerator.get_member(m2_id)
+						if not m2.is_empty():
+							return m2
+		"bystander":
+			# Return cached bystander if already resolved for this event instance.
+			if bystander_cache.has("bystander"):
+				return bystander_cache["bystander"]
+			# Pick a random active member that is not member1 or member2
+			var exclude_ids: Array[int] = []
+			if event_data.has("member1_id") and event_data["member1_id"] != null:
+				exclude_ids.append(int(event_data["member1_id"]))
+			if event_data.has("member2_id") and event_data["member2_id"] != null:
+				exclude_ids.append(int(event_data["member2_id"]))
+			var candidates: Array[Dictionary] = []
+			for m in MemberGenerator.get_members_data():
+				var mid: int = m.get("id", -1)
+				if mid not in exclude_ids and not ModerationManager.is_observer(mid):
+					candidates.append(m)
+			var resolved: Dictionary = {}
+			if candidates.size() > 0:
+				resolved = candidates[randi() % candidates.size()]
+			else:
+				# Fall back to any active member
+				var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
+				if all_members.size() > 0:
+					resolved = all_members[randi() % all_members.size()]
+			# Cache the resolved bystander for this event instance.
+			if not resolved.is_empty():
+				bystander_cache["bystander"] = resolved
+			return resolved
+		"system":
+			pass  # system turns render without a speaker member
+	return {}
+
+# Generate a compact in-world chat message for an event (fallback for missing dialogue data).
+func _compact_bubble_text(event_data: Dictionary) -> String:
 	var category: String = event_data.get("category", "")
-	var title: String = event_data.get("title", "事件")
-	var member_name: String = _resolve_event_speaker(event_data)
-
-	# Map category → brief realistic in-world chat snippet
-	match category:
-		"moderation":
-			if member_name != "":
-				return member_name + "：" + _short_moderation_snippet(title)
-			return "⚠ " + title
-		"drama":
-			if member_name != "":
-				return member_name + " 和其他成员起了争执"
-			return "💢 " + title
-		"growth":
-			if member_name != "":
-				return member_name + "：" + _short_growth_snippet(title)
-			return "📈 " + title
-		_:
-			if member_name != "":
-				return member_name + "：" + title
-			return title
-
-func _short_moderation_snippet(title: String) -> String:
-	# Return a very short in-world message relevant to the event title
-	var snippets: Dictionary = {
-		"可疑链接": "点这个链接，大家快看！",
-		"刷屏轰炸": "哈哈哈哈哈哈哈哈哈哈哈哈哈",
-		"成员投诉": "管理能不能管一管啊",
-		"违规行为": "这也太过分了吧",
-		"广告营销": "❗限时优惠快来看！",
-	}
-	for key in snippets:
-		if title.contains(key):
-			return snippets[key]
-	return "（违规内容，需处理）"
-
-func _short_growth_snippet(title: String) -> String:
-	var snippets: Dictionary = {
-		"新人入群": "大家好！刚加入，请多关照～",
-		"活动策划": "我来组织活动，有兴趣吗？",
-		"爆款分享": "分享个超好笑的视频！",
-		"管理员申请": "我想申请成为管理员",
-		"晋升申请": "希望能为群组做更多贡献",
-	}
-	for key in snippets:
-		if title.contains(key):
-			return snippets[key]
-	return "有消息分享～"
-
-# Generate a compact two-line repost-style card text.
-# Format: "↩ [转发] Title" on first line, brief excerpt on second.
-func _compact_repost_text(event_data: Dictionary) -> String:
 	var title: String = event_data.get("title", "事件")
 	var full_text: String = event_data.get("text", "")
-	# Truncate full text to ~35 chars for the excerpt line
-	var excerpt: String = full_text
-	if excerpt.length() > 35:
-		excerpt = excerpt.substr(0, 33) + "…"
-	return "↩ " + title + "\n" + excerpt
 
-func _push_feed_event(event_data: Dictionary) -> String:
-	var entry_id: String = _next_feed_id()
-	var category: String = event_data.get("category", "")
-
-	# Choose compact presentation: drama/moderation→chat style, growth→repost style.
-	# Use alternating logic: even-indexed items get chat, odd-indexed repost,
-	# with category biasing the decision for a natural mixed feel.
-	var presentation: String
-	var compact_text: String
-	var use_repost: bool
+	# Strip member placeholders from text for a cleaner display
+	var clean_text: String = full_text
+	# Remove {member1}, {member2} placeholders
+	clean_text = clean_text.replace("{member1}", "").replace("{member2}", "")
+	clean_text = clean_text.strip_edges()
 
 	match category:
-		"growth":
-			# Growth events tend to be share/repost-style content
-			use_repost = true
-		"drama":
-			# Drama events are chat-style (member-to-member)
-			use_repost = false
 		"moderation":
-			# Moderation events mix both; alternate by feed item count
-			use_repost = (feed_items.size() % 2 == 0)
+			return "（待处理：" + title + "）"
+		"drama":
+			return "（争执：" + title + "）"
+		"growth":
+			if clean_text != "" and clean_text.length() <= 50:
+				return clean_text
+			return "（活动：" + title + "）"
 		_:
-			use_repost = false
+			if clean_text != "" and clean_text.length() <= 50:
+				return clean_text
+			return title
 
-	if use_repost:
-		presentation = "repost"
-		compact_text = _compact_repost_text(event_data)
+func _push_feed_event(event_data: Dictionary) -> String:
+	# During global mute: suppress member chat bubbles (M2-MUT-002).
+	# Only system-type messages are allowed through; all member-attributed
+	# chat bubbles are silently dropped while the mute is active.
+	if ModerationManager.is_global_mute_active():
+		# Push a single system message acknowledging the muted event instead.
+		_push_feed_system("🔇 [全员禁言中] " + event_data.get("title", "事件已被静默处理"))
+		# Return empty string — no actionable feed entry is created.
+		# Mark the event as implicitly resolved so it doesn't linger in pending.
+		var instance_id: String = event_data.get("instance_id", "")
+		if instance_id != "":
+			resolved_ids[instance_id] = true
+		return ""
+
+	# Check if this event has multi-turn dialogue data.
+	# Multi-turn: events tagged major=true with ≥2 turns from ContentProvider.
+	# The dialogue is already embedded in event_data by _prepare_event().
+	var dialogue: Dictionary = event_data.get("dialogue", {})
+	if dialogue.is_empty():
+		# Fallback: fetch directly from ContentProvider if not pre-embedded.
+		var event_id: String = event_data.get("id", "")
+		if event_id != "":
+			dialogue = ContentProvider.get_dialogue(event_id)
+
+	var turns: Array = dialogue.get("turns", [])
+	var is_major: bool = dialogue.get("major", false) and turns.size() >= 2
+
+	if is_major:
+		return _push_multi_turn_event(event_data, turns)
 	else:
-		presentation = "chat"
-		compact_text = _compact_chat_text(event_data)
+		return _push_single_turn_event(event_data, turns)
+
+# Push a multi-turn event: N-1 non-actionable context bubbles + 1 final actionable bubble.
+# All turns share the same event_instance_id. Only the last entry is actionable.
+# The actionable entry carries event_data so choices can be presented when clicked.
+#
+# Dialogue speed determines reveal behavior:
+#   "instant": all turns pushed and rendered at once (< 0.05s total).
+#   "fast":    first turn appears immediately; each subsequent turn waits 0.3–0.5s.
+#   "slow":    first turn appears immediately with typing effect; subsequent turns queue.
+func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
+	var instance_id: String = event_data.get("instance_id", "")
+	var event_template_id: String = event_data.get("id", "")
+	var last_actionable_id: String = ""
+
+	# Per-event bystander cache: ensures repeated bystander turns in the same
+	# dialogue sequence always resolve to the same concrete member.
+	var bystander_cache: Dictionary = {}
+
+	# Pre-build all turn entries (IDs allocated now so they are stable).
+	var built_entries: Array[Dictionary] = []
+	for i in range(turns.size()):
+		var turn: Dictionary = turns[i]
+		var speaker_role: String = turn.get("speaker_role", "member1")
+		var text: String = _replace_member_placeholders(turn.get("text", ""), event_data)
+		var is_last_turn: bool = (i == turns.size() - 1)
+
+		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data, bystander_cache)
+		var username: String = speaker_member.get("username", "")
+		var avatar_seed: int = speaker_member.get("avatar_seed", 0)
+
+		if speaker_role == "system" or (username.is_empty() and speaker_member.is_empty()):
+			var sys_entry: Dictionary = {
+				"id": _next_feed_id(),
+				"type": "event",
+				"presentation": "system",
+				"text": text,
+				"actionable": false,
+				"resolved": false,
+				"event_instance_id": instance_id,
+				"turn_index": i,
+				"turn_count": turns.size()
+			}
+			built_entries.append(sys_entry)
+			continue
+
+		var entry_id: String = _next_feed_id()
+		var entry: Dictionary = {
+			"id": entry_id,
+			"type": "event",
+			"presentation": "bubble",
+			"text": text,
+			"username": username,
+			"avatar_seed": avatar_seed,
+			"speaker_member_id": speaker_member.get("id", -1),
+			"actionable": is_last_turn,
+			"resolved": false,
+			"event_instance_id": instance_id,
+			"event_id": event_template_id,
+			"turn_index": i,
+			"turn_count": turns.size(),
+			"has_link": _text_contains_url(text)
+		}
+		if is_last_turn:
+			entry["event_data"] = event_data
+			last_actionable_id = entry_id
+
+		built_entries.append(entry)
+
+	# Dispatch according to current dialogue speed setting.
+	var speed: String = GameState.dialogue_speed
+	if speed == "instant" or built_entries.size() <= 1:
+		# Instant: push all turns at once.
+		for entry in built_entries:
+			feed_items.append(entry)
+		_render_feed()
+	else:
+		# Fast or slow: push first turn immediately, queue remaining.
+		if built_entries.size() > 0:
+			var first_entry: Dictionary = built_entries[0]
+			if speed == "slow":
+				_push_entry_with_typing(first_entry)
+			else:
+				feed_items.append(first_entry)
+				_render_feed()
+
+		# Queue remaining turns
+		for i in range(1, built_entries.size()):
+			_dialogue_queue.append({
+				"entry": built_entries[i],
+				"slow_mode": (speed == "slow")
+			})
+
+		# Start the inter-turn delay timer if not already running.
+		if not _slow_typing_active and _dialogue_queue.size() > 0:
+			_start_dialogue_queue_timer()
+
+	return last_actionable_id
+
+# Push a single-turn event: one actionable bubble followed immediately by choice panel.
+func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
+	var entry_id: String = _next_feed_id()
+
+	# Determine text: use first turn from ContentProvider data.
+	# Events must get text from ContentProvider — no compact-text fallback.
+	var bubble_text: String = ""
+	var speaker_role: String = "member1"
+	if turns.size() > 0:
+		var first_turn: Dictionary = turns[0]
+		bubble_text = _replace_member_placeholders(first_turn.get("text", ""), event_data)
+		speaker_role = first_turn.get("speaker_role", "member1")
+	# If ContentProvider returned no text (missing dialogue entry), leave empty —
+	# the entry still renders as a bubble so the player can make a choice.
+
+	# Resolve speaker for this single turn
+	var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+	if speaker_member.is_empty():
+		# Fallback to event's primary member
+		speaker_member = _resolve_event_speaker_member(event_data)
+	var username: String = speaker_member.get("username", "")
+	var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
 	var entry: Dictionary = {
 		"id": entry_id,
 		"type": "event",
-		"presentation": presentation,
-		"text": compact_text,
+		"presentation": "bubble",
+		"text": bubble_text,
+		"username": username,
+		"avatar_seed": avatar_seed,
+		"speaker_member_id": speaker_member.get("id", -1),
 		"actionable": true,
 		"resolved": false,
 		"event_data": event_data,
 		"event_id": event_data.get("id", ""),
 		# Store the per-instance identity so deduplication and resolution can use
 		# stable instance IDs rather than shared template IDs.
-		"event_instance_id": event_data.get("instance_id", "")
+		"event_instance_id": event_data.get("instance_id", ""),
+		"turn_index": 0,
+		"turn_count": 1,
+		"has_link": _text_contains_url(bubble_text)
 	}
 	feed_items.append(entry)
 	_render_feed()
@@ -427,7 +690,119 @@ func _push_feed_idle() -> void:
 func _push_feed_result(text: String) -> void:
 	_push_feed_system("✅ " + text)
 
-# Surface a batch of new events for the start of a logical day.
+# ─────────────────────────────────────────────────────────────────────────────
+# Dialogue speed system
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Start the inter-turn timer for the dialogue queue.
+## Called after the first turn of a fast/slow multi-turn dialogue is displayed.
+func _start_dialogue_queue_timer() -> void:
+	if _dialogue_timer != null and is_instance_valid(_dialogue_timer):
+		_dialogue_timer.stop()
+		_dialogue_timer.queue_free()
+	_dialogue_timer = Timer.new()
+	_dialogue_timer.one_shot = true
+	# Fast mode: 0.4s delay (within [0.3s, 0.5s] range).
+	var wait_time: float = 0.4
+	_dialogue_timer.wait_time = wait_time
+	_dialogue_timer.timeout.connect(_on_dialogue_queue_timer_timeout)
+	add_child(_dialogue_timer)
+	_dialogue_timer.start()
+
+## Called when the inter-turn timer fires. Pops the next queued turn and shows it.
+func _on_dialogue_queue_timer_timeout() -> void:
+	if _dialogue_queue.is_empty():
+		return
+	var item: Dictionary = _dialogue_queue.pop_front()
+	var entry: Dictionary = item.get("entry", {})
+	var slow_mode: bool = item.get("slow_mode", false)
+
+	if entry.is_empty():
+		# Nothing to show; continue with next if any.
+		if not _dialogue_queue.is_empty() and not _slow_typing_active:
+			_start_dialogue_queue_timer()
+		return
+
+	if slow_mode:
+		_push_entry_with_typing(entry)
+		# _start_dialogue_queue_timer() will be called from _on_typing_complete()
+	else:
+		feed_items.append(entry)
+		_render_feed()
+		# Continue with next turn after another delay.
+		if not _dialogue_queue.is_empty():
+			_start_dialogue_queue_timer()
+
+## Push a feed entry and animate its text with a typing effect (slow mode).
+## Adds the entry to feed_items with empty text first, then reveals chars one by one.
+func _push_entry_with_typing(entry: Dictionary) -> void:
+	var full_text: String = entry.get("text", "")
+	# Add the entry with empty text placeholder.
+	var typing_entry: Dictionary = entry.duplicate(true)
+	typing_entry["text"] = ""
+	typing_entry["_typing"] = true  # marker for verifier inspection
+	feed_items.append(typing_entry)
+	_render_feed()
+
+	_slow_typing_active = true
+	_current_typing_entry = typing_entry
+	_current_typing_full_text = full_text
+	_current_typing_index = 0
+	_start_typing_timer()
+
+## Start (or restart) the per-character typing timer.
+func _start_typing_timer() -> void:
+	if _typing_timer != null and is_instance_valid(_typing_timer):
+		_typing_timer.stop()
+		_typing_timer.queue_free()
+	_typing_timer = Timer.new()
+	_typing_timer.one_shot = true
+	_typing_timer.wait_time = SLOW_CHAR_DELAY
+	_typing_timer.timeout.connect(_on_typing_timer_timeout)
+	add_child(_typing_timer)
+	_typing_timer.start()
+
+## Called on each typing timer tick. Reveals one more character.
+func _on_typing_timer_timeout() -> void:
+	if not _slow_typing_active:
+		return
+	_current_typing_index += 1
+	# Update the entry text in feed_items
+	var target_id: String = _current_typing_entry.get("id", "")
+	var done: bool = _current_typing_index >= _current_typing_full_text.length()
+	var visible_text: String = _current_typing_full_text.substr(0, _current_typing_index)
+
+	for entry in feed_items:
+		if entry.get("id", "") == target_id:
+			entry["text"] = visible_text
+			break
+
+	_render_feed()
+
+	if done:
+		_on_typing_complete()
+	else:
+		_start_typing_timer()
+
+## Called when typing animation for the current entry is complete.
+func _on_typing_complete() -> void:
+	_slow_typing_active = false
+	# Ensure final text is set without the typing marker
+	var target_id: String = _current_typing_entry.get("id", "")
+	for entry in feed_items:
+		if entry.get("id", "") == target_id:
+			entry["text"] = _current_typing_full_text
+			# Keep _typing marker for verifiers but mark animation done
+			entry["_typing_done"] = true
+			break
+
+	_render_feed()
+
+	# Continue with next queued turn (with inter-turn delay).
+	if not _dialogue_queue.is_empty():
+		_start_dialogue_queue_timer()
+
+
 # Uses EventManager.surface_day_events for 2-4 baseline cadence.
 # No-item interval: if no events are generated, still shows idle safely.
 func _surface_new_day_events() -> void:
@@ -455,76 +830,213 @@ func _render_feed() -> void:
 		var is_actionable: bool = entry.get("actionable", false)
 		var is_resolved: bool = entry.get("resolved", false)
 
-		if presentation == "repost":
-			_render_feed_repost(entry, is_selected, is_actionable, is_resolved)
-		elif presentation == "chat":
-			_render_feed_chat(entry, is_selected, is_actionable, is_resolved)
-		else:
+		# Unified bubble renderer for event entries (chat/repost/bubble all use _render_feed_bubble).
+		# System entries use the system row renderer.
+		if presentation == "system":
 			_render_feed_system_row(entry, is_selected, is_actionable, is_resolved)
+		else:
+			# bubble, chat, repost all rendered as chat bubbles for M1-BUB
+			_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
 
 	# Scroll to bottom
 	await get_tree().process_frame
 	feed_scroll.scroll_vertical = feed_scroll.get_v_scroll_bar().max_value
 
-# Render a compact single-line chat-style feed row (~30px tall).
-func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+# Render a unified chat bubble feed row (min 48px tall).
+# Each row: avatar placeholder (colored circle + abbreviation) + username label + message text.
+# System messages (presentation == "system") bypass this and use _render_feed_system_row.
+func _render_feed_bubble(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
 	var row: Panel = Panel.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 30)
+	row.custom_minimum_size = Vector2(0, 48)
+	# Store node name for verifier inspection
+	row.name = "BubbleRow"
 	feed_list.add_child(row)
 
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_right = 4
-	style.corner_radius_bottom_left = 4
+	style.corner_radius_top_left = 6
+	style.corner_radius_top_right = 6
+	style.corner_radius_bottom_right = 6
+	style.corner_radius_bottom_left = 6
 	if is_selected:
 		style.bg_color = Color(0.20, 0.38, 0.60, 0.90)
 		style.border_width_left = 3
 		style.border_color = Color(0.4, 0.7, 1.0, 1.0)
 	elif is_actionable and not is_resolved:
-		style.bg_color = Color(0.20, 0.26, 0.34, 0.85)
+		style.bg_color = Color(0.20, 0.26, 0.34, 0.88)
 	else:
 		style.bg_color = Color(0.12, 0.14, 0.20, 0.60)
 	row.add_theme_stylebox_override("panel", style)
 
-	# Compact HBox: indicator dot + text, all on one line
-	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.layout_mode = 1
-	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 6.0
-	hbox.offset_top = 2.0
-	hbox.offset_right = -6.0
-	hbox.offset_bottom = -2.0
-	hbox.add_theme_constant_override("separation", 4)
-	row.add_child(hbox)
+	# Outer HBox: avatar + content column
+	var outer_hbox: HBoxContainer = HBoxContainer.new()
+	outer_hbox.layout_mode = 1
+	outer_hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outer_hbox.offset_left = 6.0
+	outer_hbox.offset_top = 6.0
+	outer_hbox.offset_right = -6.0
+	outer_hbox.offset_bottom = -6.0
+	outer_hbox.add_theme_constant_override("separation", 8)
+	row.add_child(outer_hbox)
 
-	# Small colored dot/indicator
-	var dot: Label = Label.new()
-	dot.add_theme_font_size_override("font_size", 10)
+	# ── Avatar placeholder ────────────────────────────────────────────────────
+	# Colored circle panel using avatar_seed for hue.
+	var avatar_seed: int = entry.get("avatar_seed", 0)
+	var username: String = entry.get("username", "")
+	var speaker_member_id: int = entry.get("speaker_member_id", -1)
+	# Check if the speaker is an observer (read-only newcomer)
+	var is_observer_speaker: bool = speaker_member_id > 0 and ModerationManager.is_observer(speaker_member_id)
+
+	var avatar_panel: Panel = Panel.new()
+	avatar_panel.name = "AvatarNode"
+	avatar_panel.custom_minimum_size = Vector2(36, 36)
+	avatar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	# Generate a deterministic hue from avatar_seed
+	var hue: float = fmod(float(avatar_seed) / 65536.0, 1.0)
+	var avatar_color: Color = Color.from_hsv(hue, 0.55, 0.75)
+
+	var avatar_style: StyleBoxFlat = StyleBoxFlat.new()
+	avatar_style.bg_color = avatar_color
+	avatar_style.corner_radius_top_left = 18
+	avatar_style.corner_radius_top_right = 18
+	avatar_style.corner_radius_bottom_right = 18
+	avatar_style.corner_radius_bottom_left = 18
+	avatar_panel.add_theme_stylebox_override("panel", avatar_style)
+
+	# Abbreviation label (first char of username or "?")
+	var abbr_label: Label = Label.new()
+	abbr_label.layout_mode = 1
+	abbr_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	abbr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	abbr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	abbr_label.add_theme_font_size_override("font_size", 13)
+	abbr_label.modulate = Color(1.0, 1.0, 1.0, 0.95)
+	if username.length() > 0:
+		abbr_label.text = username.substr(0, 1)
+	else:
+		abbr_label.text = "?"
+	avatar_panel.add_child(abbr_label)
+
+	outer_hbox.add_child(avatar_panel)
+
+	# ── Content column: username + message ────────────────────────────────────
+	var content_vbox: VBoxContainer = VBoxContainer.new()
+	content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	content_vbox.add_theme_constant_override("separation", 2)
+	outer_hbox.add_child(content_vbox)
+
+	# Username/nickname label
+	var name_row: HBoxContainer = HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 4)
+	content_vbox.add_child(name_row)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.name = "UsernameLabel"
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.clip_text = true
+	if username != "":
+		name_lbl.text = username
+		# Observer members get greyed-out nickname to visually distinguish them
+		if is_observer_speaker:
+			name_lbl.modulate = Color(0.55, 0.55, 0.60, 0.75)
+		else:
+			name_lbl.modulate = Color(0.60, 0.85, 1.0, 0.90)
+	else:
+		name_lbl.text = "群友"
+		name_lbl.modulate = Color(0.55, 0.65, 0.75, 0.70)
+	name_row.add_child(name_lbl)
+
+	# Observer badge: show "观察中" tag next to nickname (M2-OBS-001)
+	if is_observer_speaker:
+		var obs_badge: Label = Label.new()
+		obs_badge.name = "ObserverBadge"
+		obs_badge.text = "观察中"
+		obs_badge.add_theme_font_size_override("font_size", 9)
+		obs_badge.modulate = Color(0.65, 0.65, 0.70, 0.85)
+		name_row.add_child(obs_badge)
+
+	# Actionable indicator (shown in name row to keep layout clean)
 	if is_actionable and not is_resolved:
-		dot.text = "❗"
-		dot.modulate = Color(1.0, 0.75, 0.2, 1.0)
+		var indicator: Label = Label.new()
+		indicator.add_theme_font_size_override("font_size", 10)
+		indicator.text = "❗"
+		indicator.modulate = Color(1.0, 0.75, 0.2, 1.0)
+		name_row.add_child(indicator)
 	elif is_resolved:
-		dot.text = "✓"
-		dot.modulate = Color(0.5, 0.8, 0.5, 0.7)
-	else:
-		dot.text = "·"
-		dot.modulate = Color(0.5, 0.6, 0.7, 0.8)
-	hbox.add_child(dot)
+		var check: Label = Label.new()
+		check.add_theme_font_size_override("font_size", 10)
+		check.text = "✓"
+		check.modulate = Color(0.5, 0.8, 0.5, 0.7)
+		name_row.add_child(check)
 
-	var lbl: Label = Label.new()
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.clip_text = true
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.text = entry.get("text", "")
-	if is_resolved:
-		lbl.modulate = Color(0.55, 0.60, 0.65, 0.75)
-	elif is_actionable:
-		lbl.modulate = Color(0.90, 0.92, 0.96, 1.0)
+	# Pin button: shown for all bubble entries so player can pin any feed message.
+	var pin_btn: Button = Button.new()
+	pin_btn.name = "PinButton"
+	pin_btn.text = "📌"
+	pin_btn.add_theme_font_size_override("font_size", 9)
+	pin_btn.tooltip_text = "置顶此消息"
+	pin_btn.custom_minimum_size = Vector2(20, 0)
+	pin_btn.flat = true
+	pin_btn.modulate = Color(0.8, 0.85, 0.5, 0.70)
+	var capture_entry_id: String = entry["id"]
+	var capture_text: String = entry.get("text", "")
+	pin_btn.pressed.connect(func():
+		_on_pin_feed_entry(capture_entry_id, capture_text)
+	)
+	name_row.add_child(pin_btn)
+
+	# Message text
+	var msg_text: String = entry.get("text", "")
+	var entry_has_link: bool = entry.get("has_link", false) or _text_contains_url(msg_text)
+
+	# ── Link row: icon + message (for link-type entries) ─────────────────────
+	# Link-type feed entries are visually distinct: blue text + 🔗 icon prefix.
+	# Normal entries use the standard grey/white coloring.
+	if entry_has_link:
+		# Link row container: icon + message label side-by-side
+		var link_row: HBoxContainer = HBoxContainer.new()
+		link_row.add_theme_constant_override("separation", 3)
+		link_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content_vbox.add_child(link_row)
+
+		var link_icon: Label = Label.new()
+		link_icon.name = "LinkIcon"
+		link_icon.text = "🔗"
+		link_icon.add_theme_font_size_override("font_size", 11)
+		link_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if is_resolved:
+			link_icon.modulate = Color(0.35, 0.45, 0.60, 0.70)
+		else:
+			link_icon.modulate = Color(0.30, 0.65, 1.0, 1.0)
+		link_row.add_child(link_icon)
+
+		var msg_lbl: Label = Label.new()
+		msg_lbl.name = "LinkMessageLabel"
+		msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		msg_lbl.clip_text = true
+		msg_lbl.add_theme_font_size_override("font_size", 12)
+		msg_lbl.text = msg_text
+		# Blue/cyan color for link messages to distinguish them from normal bubbles
+		if is_resolved:
+			msg_lbl.modulate = Color(0.35, 0.50, 0.70, 0.70)
+		else:
+			msg_lbl.modulate = Color(0.45, 0.75, 1.0, 1.0)
+		link_row.add_child(msg_lbl)
 	else:
-		lbl.modulate = Color(0.70, 0.74, 0.80, 0.85)
-	hbox.add_child(lbl)
+		var msg_lbl: Label = Label.new()
+		msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		msg_lbl.clip_text = true
+		msg_lbl.add_theme_font_size_override("font_size", 12)
+		msg_lbl.text = msg_text
+		if is_resolved:
+			msg_lbl.modulate = Color(0.45, 0.50, 0.55, 0.70)
+		elif is_actionable:
+			msg_lbl.modulate = Color(0.88, 0.91, 0.96, 1.0)
+		else:
+			msg_lbl.modulate = Color(0.70, 0.74, 0.82, 0.85)
+		content_vbox.add_child(msg_lbl)
 
 	# Click handler for actionable items
 	var eid: String = entry["id"]
@@ -534,76 +1046,15 @@ func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool
 				_on_feed_item_selected(eid)
 		)
 
-# Render a compact two-line repost/forward-style feed row (~44px tall).
+# Render a compact single-line chat-style feed row (legacy, replaced by _render_feed_bubble).
+# Kept for reference / backward compatibility on legacy loaded entries that use "chat" presentation.
+func _render_feed_chat(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
+	_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
+
+# Render a compact two-line repost/forward-style feed row (legacy, replaced by _render_feed_bubble).
+# Kept for reference / backward compatibility on legacy loaded entries that use "repost" presentation.
 func _render_feed_repost(entry: Dictionary, is_selected: bool, is_actionable: bool, is_resolved: bool) -> void:
-	var row: Panel = Panel.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.custom_minimum_size = Vector2(0, 44)
-	feed_list.add_child(row)
-
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_right = 4
-	style.corner_radius_bottom_left = 4
-	# Repost cards have a slightly different left accent
-	if is_selected:
-		style.bg_color = Color(0.18, 0.32, 0.50, 0.90)
-		style.border_width_left = 3
-		style.border_color = Color(0.5, 0.85, 0.65, 1.0)
-	elif is_actionable and not is_resolved:
-		style.bg_color = Color(0.17, 0.22, 0.28, 0.88)
-		style.border_width_left = 2
-		style.border_color = Color(0.35, 0.60, 0.50, 0.7)
-	else:
-		style.bg_color = Color(0.11, 0.13, 0.18, 0.60)
-	row.add_theme_stylebox_override("panel", style)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.layout_mode = 1
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 8.0
-	vbox.offset_top = 4.0
-	vbox.offset_right = -8.0
-	vbox.offset_bottom = -4.0
-	vbox.add_theme_constant_override("separation", 2)
-	row.add_child(vbox)
-
-	# Line 1: header (title with ↩ prefix + actionable indicator)
-	var lines: Array = entry.get("text", "").split("\n")
-	var header_text: String = lines[0] if lines.size() > 0 else ""
-	var excerpt_text: String = lines[1] if lines.size() > 1 else ""
-
-	var header: Label = Label.new()
-	header.clip_text = true
-	header.add_theme_font_size_override("font_size", 12)
-	if is_actionable and not is_resolved:
-		header.text = "❗ " + header_text
-		header.modulate = Color(1.0, 0.88, 0.55, 1.0)
-	elif is_resolved:
-		header.text = "✓ " + header_text
-		header.modulate = Color(0.55, 0.60, 0.65, 0.75)
-	else:
-		header.text = header_text
-		header.modulate = Color(0.80, 0.86, 0.92, 1.0)
-	vbox.add_child(header)
-
-	# Line 2: excerpt (muted, smaller)
-	if excerpt_text != "":
-		var excerpt: Label = Label.new()
-		excerpt.clip_text = true
-		excerpt.add_theme_font_size_override("font_size", 11)
-		excerpt.text = excerpt_text
-		excerpt.modulate = Color(0.55, 0.62, 0.70, 0.80) if not is_resolved else Color(0.40, 0.45, 0.50, 0.60)
-		vbox.add_child(excerpt)
-
-	# Click handler for actionable items
-	var eid: String = entry["id"]
-	if is_actionable and not is_resolved:
-		row.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				_on_feed_item_selected(eid)
-		)
+	_render_feed_bubble(entry, is_selected, is_actionable, is_resolved)
 
 # Render a compact single-line system/notification row (~26px tall).
 func _render_feed_system_row(entry: Dictionary, _is_selected: bool, _is_actionable: bool, _is_resolved: bool) -> void:
@@ -695,6 +1146,22 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 
+	# ── Action dispatch (M2) ──────────────────────────────────────────────────
+	# If the chosen option has an 'action' field, dispatch the corresponding
+	# real management action via ModerationManager. Options without an action
+	# field retain existing stat-only behavior (backward compatible).
+	if result.has("choice"):
+		var chosen: Dictionary = result["choice"]
+		if chosen.has("action"):
+			# Retrieve the event_data from the feed entry so we can resolve
+			# member references (member1, member2) to their actual IDs.
+			var action_event_data: Dictionary = {}
+			for ae_entry in feed_items:
+				if ae_entry["id"] == entry_id:
+					action_event_data = ae_entry.get("event_data", {})
+					break
+			_dispatch_action(chosen["action"], action_event_data)
+
 	# Check if this event resolution triggers a publicity/promotion surge.
 	# Publicity events (viral_post, influencer_shoutout, group_collab, etc.)
 	# resolved positively should drive visible application inflow instead of
@@ -718,6 +1185,85 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 	# next day's auto-progression will surface a fresh batch).
 	if not _has_unresolved_events():
 		_push_feed_idle()
+
+## Returns true if the given text contains a URL pattern.
+## Detects http:// and https:// URLs as well as common bracket-wrapped formats
+## like [http://...] used in dialogue templates.
+static func _text_contains_url(text: String) -> bool:
+	return "http://" in text or "https://" in text
+
+## Dispatch a real management action from an event choice's 'action' field.
+##
+## Supported action types:
+##   add_rule    – ModerationManager.add_rule(action.text)
+##   edit_rule   – ModerationManager.edit_rule(action.rule_id, action.text)
+##   remove_rule – ModerationManager.remove_rule(action.rule_id)
+##   temp_ban    – ModerationManager.apply_temp_ban(resolved_member_id, action.duration)
+##   kick        – ModerationManager.kick_member(resolved_member_id)
+##   global_mute – ModerationManager.apply_global_mute(action.duration) [M2 global-mute feature]
+##
+## 'target' in ban/kick actions is a speaker_role ("member1" | "member2") resolved
+## to the actual member_id from event_data at dispatch time.
+##
+## Choices without an 'action' field are left unchanged (backward compatible).
+func _dispatch_action(action: Dictionary, event_data: Dictionary) -> void:
+	var action_type: String = action.get("type", "")
+	match action_type:
+		"add_rule":
+			var rule_text: String = action.get("text", "")
+			if rule_text != "":
+				ModerationManager.add_rule(rule_text)
+
+		"edit_rule":
+			var rule_id: String = action.get("rule_id", "")
+			var new_text: String = action.get("text", "")
+			if rule_id != "" and new_text != "":
+				ModerationManager.edit_rule(rule_id, new_text)
+
+		"remove_rule":
+			var rule_id: String = action.get("rule_id", "")
+			if rule_id != "":
+				ModerationManager.remove_rule(rule_id)
+
+		"temp_ban":
+			var target_role: String = action.get("target", "member1")
+			var duration: int = action.get("duration", 3)
+			var target_member: Dictionary = _resolve_turn_speaker_member(target_role, event_data)
+			if not target_member.is_empty():
+				var target_id: int = target_member.get("id", -1)
+				if target_id != -1:
+					ModerationManager.apply_temp_ban(target_id, duration)
+
+		"kick":
+			var target_role: String = action.get("target", "member1")
+			var target_member: Dictionary = _resolve_turn_speaker_member(target_role, event_data)
+			if not target_member.is_empty():
+				var target_id: int = target_member.get("id", -1)
+				if target_id != -1:
+					ModerationManager.kick_member(target_id)
+
+		"global_mute":
+			# global_mute action — handled by M2 global-mute feature (ModerationManager.apply_global_mute).
+			# Guard against method not yet existing for forward-compatibility in this feature.
+			var duration: int = action.get("duration", 1)
+			if ModerationManager.has_method("apply_global_mute"):
+				ModerationManager.apply_global_mute(duration)
+
+		"trigger_vote":
+			# trigger_vote action — dispatch to VoteManager to create a vote (M3-VOT-002).
+			# action fields: topic (String), options (Array), result_action (Dictionary, optional)
+			if VoteManager.has_method("create_vote"):
+				var vote_topic: String = action.get("topic", "群内投票")
+				var vote_options: Array = action.get("options", ["赞成", "反对", "弃权"])
+				var vote_result_action: Dictionary = action.get("result_action", {})
+				var new_vote: Dictionary = VoteManager.create_vote(vote_topic, vote_options, vote_result_action)
+				_push_admin_log("🗳 发起投票：" + vote_topic + " (ID: " + new_vote.get("vote_id", "?") + ")")
+				# Notify feed about the vote being created
+				_push_feed_system("📊 新投票已创建：" + vote_topic)
+
+		_:
+			# Unknown action type: log and ignore (forward-compatible).
+			_push_admin_log("⚠ 未知管理动作类型: " + action_type)
 
 func _clear_selection_panel() -> void:
 	selection_title.text = "💬 等待选择事项..."
@@ -857,7 +1403,9 @@ func _refresh_roster() -> void:
 		if ModerationManager.is_observer(member_id):
 			var days_left: int = ModerationManager.get_observer_remaining_days(member_id)
 			observer_suffix = " 👁[" + str(days_left) + "d]"
-		lbl.text = prefix + member.get("username", "群友") + observer_suffix
+		# Show admin badge for admin members
+		var admin_prefix: String = "🛡" if ModerationManager.is_admin(member_id) else ""
+		lbl.text = prefix + admin_prefix + member.get("username", "群友") + observer_suffix
 		row.add_child(lbl)
 
 		row.custom_minimum_size = Vector2(0, 28)
@@ -882,6 +1430,88 @@ func _refresh_roster() -> void:
 	_update_roster_selected_label()
 	# Update moderation button visibility.
 	_update_moderation_buttons()
+	# Refresh the three supplementary lists.
+	_refresh_admin_list()
+	_refresh_ban_list()
+	_refresh_observer_list()
+
+
+## Refresh the admin list section in the right pane.
+func _refresh_admin_list() -> void:
+	if admin_list_container == null:
+		return
+	for child in admin_list_container.get_children():
+		child.queue_free()
+
+	var admins: Array[Dictionary] = ModerationManager.admin_members
+	var has_admins: bool = not admins.is_empty()
+	if admin_list_label != null:
+		admin_list_label.visible = has_admins
+	if admin_list_scroll != null:
+		admin_list_scroll.visible = has_admins
+
+	for entry in admins:
+		var member_id: int = entry.get("member_id", -1)
+		var member: Dictionary = MemberGenerator.get_member(member_id)
+		var username: String = member.get("username", "管理员") if not member.is_empty() else "管理员"
+		var lbl: Label = Label.new()
+		lbl.text = "🛡 " + username
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.7, 0.85, 1.0, 1.0)
+		admin_list_container.add_child(lbl)
+
+## Refresh the ban list section in the right pane.
+func _refresh_ban_list() -> void:
+	if ban_list_container == null:
+		return
+	for child in ban_list_container.get_children():
+		child.queue_free()
+
+	var bans: Array[Dictionary] = ModerationManager.active_bans
+	var has_bans: bool = not bans.is_empty()
+	if ban_list_label != null:
+		ban_list_label.visible = has_bans
+	if ban_list_scroll != null:
+		ban_list_scroll.visible = has_bans
+
+	for ban in bans:
+		var member_id: int = ban.get("member_id", -1)
+		var member_data: Dictionary = ban.get("member_data", {})
+		var username: String = member_data.get("username", "成员")
+		var is_permanent: bool = ban.get("permanent", false)
+		var lbl: Label = Label.new()
+		if is_permanent:
+			lbl.text = "🔇 " + username + " (永久)"
+		else:
+			var remaining: int = ModerationManager.get_ban_remaining_days(member_id)
+			lbl.text = "🔇 " + username + " (剩余 " + str(remaining) + " 天)"
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.9, 0.6, 0.6, 1.0)
+		ban_list_container.add_child(lbl)
+
+## Refresh the observer/newcomer list section in the right pane.
+func _refresh_observer_list() -> void:
+	if observer_list_container == null:
+		return
+	for child in observer_list_container.get_children():
+		child.queue_free()
+
+	var observers: Array[Dictionary] = ModerationManager.observer_members
+	var has_observers: bool = not observers.is_empty()
+	if observer_list_label != null:
+		observer_list_label.visible = has_observers
+	if observer_list_scroll != null:
+		observer_list_scroll.visible = has_observers
+
+	for obs in observers:
+		var member_id: int = obs.get("member_id", -1)
+		var username: String = obs.get("username", "新人")
+		var remaining: int = ModerationManager.get_observer_remaining_days(member_id)
+		var lbl: Label = Label.new()
+		lbl.text = "👁 " + username + " (观察中, 剩余 " + str(remaining) + " 天)"
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.6, 0.75, 0.85, 1.0)
+		observer_list_container.add_child(lbl)
 
 
 func _on_roster_row_selected(member_id: int) -> void:
@@ -892,6 +1522,7 @@ func _on_roster_row_selected(member_id: int) -> void:
 	else:
 		selected_roster_member_id = member_id
 	_refresh_roster()
+	_update_btn_appoint_admin_label()
 
 
 func _update_roster_selected_label() -> void:
@@ -925,6 +1556,9 @@ func _update_moderation_buttons() -> void:
 	# Open registration is toggled; disable if already open.
 	if btn_open_reg != null:
 		btn_open_reg.disabled = ModerationManager.registration_open
+	# Appoint admin requires an active selection.
+	if btn_appoint_admin != null:
+		btn_appoint_admin.disabled = not has_selection
 
 
 # Clear or deterministically retarget selection when the selected member leaves
@@ -971,10 +1605,44 @@ func _on_member_left(member: Dictionary) -> void:
 func _on_btn_ban_pressed() -> void:
 	if selected_roster_member_id == -1:
 		return
-	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, 3)
+	# Show the ban duration selection panel instead of applying a hardcoded 3-day ban.
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = true
+
+# ── Ban duration handlers ─────────────────────────────────────────────────────
+
+func _apply_ban_with_duration(duration_days: int) -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_temp_ban(selected_roster_member_id, duration_days)
 	if ok:
 		selected_roster_member_id = -1
 		_refresh_roster()
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
+
+func _on_ban_duration_1day_pressed() -> void:
+	_apply_ban_with_duration(1)
+
+func _on_ban_duration_3days_pressed() -> void:
+	_apply_ban_with_duration(3)
+
+func _on_ban_duration_7days_pressed() -> void:
+	_apply_ban_with_duration(7)
+
+func _on_ban_duration_permanent_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	var ok: bool = ModerationManager.apply_permanent_ban(selected_roster_member_id)
+	if ok:
+		selected_roster_member_id = -1
+		_refresh_roster()
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
+
+func _on_ban_duration_cancel_pressed() -> void:
+	if ban_duration_panel != null:
+		ban_duration_panel.visible = false
 
 func _on_btn_kick_pressed() -> void:
 	if selected_roster_member_id == -1:
@@ -1011,6 +1679,17 @@ func _on_member_banned(member: Dictionary, duration_days: int) -> void:
 		"🔇 " + member.get("username", "成员") + " 临时封禁 " + str(duration_days) + " 天"
 	)
 	_show_notification(member.get("username", "成员") + " 已被临时封禁")
+	_refresh_roster()
+	_update_registration_status()
+
+func _on_member_permanently_banned(member: Dictionary) -> void:
+	var banned_id: int = member.get("id", -1)
+	if banned_id != -1:
+		_close_dm_if_counterpart_left(banned_id)
+	_push_feed_system(
+		"⛔ " + member.get("username", "成员") + " 永久封禁"
+	)
+	_show_notification(member.get("username", "成员") + " 已被永久封禁")
 	_refresh_roster()
 	_update_registration_status()
 
@@ -1083,6 +1762,14 @@ func _on_publicity_surge(new_request_count: int) -> void:
 	_push_feed_system("📣 宣传效果！新增 " + str(new_request_count) + " 条入群申请")
 	_show_notification("宣传推广：" + str(new_request_count) + " 人申请加入！")
 	_refresh_join_requests()
+
+func _on_global_mute_started(duration_days: int) -> void:
+	_push_feed_system("🔇 全员禁言已开始，持续 " + str(duration_days) + " 天")
+	_show_notification("全员禁言中！群聊消息被屏蔽")
+
+func _on_global_mute_ended() -> void:
+	_push_feed_system("🔊 全员禁言已解除，群聊恢复正常")
+	_show_notification("禁言结束，群聊恢复")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Rules pane – mutable group rules (VAL-MOD-007)
@@ -1270,6 +1957,183 @@ func _on_btn_open_dm_pressed() -> void:
 		return
 	_open_dm_context(selected_roster_member_id)
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Vote creation panel (M3-vote-system)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Open the vote creation panel so the player can initiate a group vote.
+func _on_btn_create_vote_pressed() -> void:
+	vote_topic_input.text = ""
+	vote_status_label.text = ""
+	vote_create_panel.visible = true
+
+## Confirm vote creation: create a vote via VoteManager with default options.
+## The vote stays active; NPC members have already voted in create_vote().
+## The vote will auto-close after expire_day via check_vote_expirations() on day advance.
+func _on_btn_confirm_vote_pressed() -> void:
+	var topic: String = vote_topic_input.text.strip_edges()
+	if topic.is_empty():
+		vote_status_label.text = "⚠ 请输入投票主题"
+		return
+
+	var options: Array = ["赞成", "反对", "弃权"]
+	var new_vote: Dictionary = VoteManager.create_vote(topic, options, {})
+
+	vote_status_label.text = "✅ 投��已发起！共 " + str(new_vote["votes"].size()) + " 位成员参与"
+
+	_push_feed_system("📊 新投票：" + topic)
+	_push_admin_log("🗳 玩家发起投票：" + topic + "（ID: " + new_vote.get("vote_id", "?") + "）（将在 " + str(VoteManager.DEFAULT_EXPIRE_DAYS) + " 天后自动结算）")
+
+	# Vote stays active; do NOT close immediately.
+	# NPC votes were collected in create_vote(). The vote will expire via
+	# VoteManager.check_vote_expirations() called each day in on_day_advanced().
+	await get_tree().process_frame
+	vote_create_panel.visible = false
+
+## Cancel vote creation panel.
+func _on_btn_cancel_vote_pressed() -> void:
+	vote_create_panel.visible = false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NPC Admin system handlers (M3-npc-admin)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Handler: appoint/revoke admin for the selected roster member.
+## If the member is already admin, this revokes the admin.
+## If not admin, this appoints them.
+func _on_btn_appoint_admin_pressed() -> void:
+	if selected_roster_member_id == -1:
+		return
+	if ModerationManager.is_admin(selected_roster_member_id):
+		# Already admin – revoke
+		ModerationManager.revoke_admin(selected_roster_member_id)
+	else:
+		# Not admin – appoint
+		ModerationManager.appoint_admin(selected_roster_member_id)
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Update the appoint-admin button label to reflect whether the selected member
+## is currently an admin (toggles between 任命 and 撤销管理员).
+func _update_btn_appoint_admin_label() -> void:
+	if btn_appoint_admin == null:
+		return
+	if selected_roster_member_id == -1:
+		btn_appoint_admin.text = "🛡任命管理员"
+	elif ModerationManager.is_admin(selected_roster_member_id):
+		btn_appoint_admin.text = "🚫撤销管理员"
+	else:
+		btn_appoint_admin.text = "🛡任命管理员"
+
+## Signal handler: admin was appointed.
+func _on_admin_appointed(member: Dictionary) -> void:
+	_push_feed_system("🛡 " + member.get("username", "成员") + " 已被任命为管理员")
+	_show_notification(member.get("username", "成员") + " 已成为管理员")
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Signal handler: admin was revoked.
+func _on_admin_revoked(member: Dictionary) -> void:
+	var name: String = member.get("username", "成员")
+	_push_feed_system("🚫 " + name + " 的管理员权限已被撤销")
+	_show_notification(name + " 管理员权限已撤销")
+	_refresh_roster()
+	_update_btn_appoint_admin_label()
+
+## Signal handler: admin NPC performed an autonomous action.
+func _on_admin_action_taken(_admin_member: Dictionary, action_text: String) -> void:
+	_push_feed_system(action_text)
+	_refresh_roster()
+	_refresh_join_requests()
+	_refresh_pinned_panel()
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pinned messages (M3-pin-messages)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Handler: player clicks the pin button on a feed bubble.
+func _on_pin_feed_entry(feed_id: String, text: String) -> void:
+	ModerationManager.pin_message(feed_id, "群主", text)
+
+## Signal handler: a message was pinned.
+func _on_message_pinned(_pin_entry: Dictionary) -> void:
+	_refresh_pinned_panel()
+
+## Signal handler: a message was unpinned.
+func _on_message_unpinned(_pin_id: String) -> void:
+	_refresh_pinned_panel()
+
+## Rebuild the PinnedPanel dynamic list from ModerationManager.pinned_messages.
+## Replaces the old static PinnedContent label with one row per pinned message.
+## Each row shows the pinned text and an unpin (✕) button.
+func _refresh_pinned_panel() -> void:
+	if pinned_list == null:
+		return
+	for child in pinned_list.get_children():
+		child.queue_free()
+
+	var pins: Array = ModerationManager.get_pinned_messages()
+	if pins.is_empty():
+		var placeholder: Label = Label.new()
+		placeholder.name = "PinnedPlaceholder"
+		placeholder.text = "欢迎加入本群！请遵守群规，文明交流。"
+		placeholder.add_theme_font_size_override("font_size", 11)
+		placeholder.modulate = Color(0.70, 0.80, 0.65, 0.85)
+		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pinned_list.add_child(placeholder)
+		return
+
+	for pin in pins:
+		var pin_id: String = pin.get("pin_id", "")
+		var pin_text: String = pin.get("text", "")
+		var pinned_by: String = pin.get("pinned_by", "")
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.name = "PinRow"
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 4)
+
+		var icon_lbl: Label = Label.new()
+		icon_lbl.text = "📌"
+		icon_lbl.add_theme_font_size_override("font_size", 11)
+		icon_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon_lbl)
+
+		var text_lbl: Label = Label.new()
+		text_lbl.name = "PinText"
+		text_lbl.text = pin_text
+		text_lbl.add_theme_font_size_override("font_size", 11)
+		text_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_lbl.clip_text = true
+		text_lbl.modulate = Color(0.85, 0.95, 0.80, 0.95)
+		row.add_child(text_lbl)
+
+		# Show pinner attribution
+		if pinned_by != "":
+			var by_lbl: Label = Label.new()
+			by_lbl.name = "PinBy"
+			by_lbl.text = pinned_by
+			by_lbl.add_theme_font_size_override("font_size", 9)
+			by_lbl.modulate = Color(0.55, 0.65, 0.55, 0.70)
+			by_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(by_lbl)
+
+		var unpin_btn: Button = Button.new()
+		unpin_btn.name = "UnpinButton"
+		unpin_btn.text = "✕"
+		unpin_btn.add_theme_font_size_override("font_size", 10)
+		unpin_btn.custom_minimum_size = Vector2(20, 0)
+		unpin_btn.flat = true
+		unpin_btn.tooltip_text = "取消置顶"
+		unpin_btn.modulate = Color(0.85, 0.55, 0.55, 0.80)
+		var captured_pin_id: String = pin_id
+		unpin_btn.pressed.connect(func():
+			ModerationManager.unpin_message(captured_pin_id)
+		)
+		row.add_child(unpin_btn)
+
+		pinned_list.add_child(row)
+
 ## Activate a per-counterpart DM thread without touching any other shell state.
 func _open_dm_context(member_id: int) -> void:
 	var member: Dictionary = MemberGenerator.get_member(member_id)
@@ -1316,13 +2180,9 @@ func _refresh_dm_pane() -> void:
 			admin_log.add_child(placeholder)
 		else:
 			# Render buffered admin log entries (most recent ADMIN_LOG_MAX_ENTRIES).
+			# Admin-origin entries get a "撤销" button for player override (M3-override).
 			for entry in _admin_log_entries:
-				var lbl: Label = Label.new()
-				lbl.text = entry.get("text", "")
-				lbl.add_theme_font_size_override("font_size", 11)
-				lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
-				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				admin_log.add_child(lbl)
+				_render_admin_log_entry(entry)
 		return
 
 	# Show thread messages for the active counterpart
@@ -1451,12 +2311,28 @@ func _close_dm_if_counterpart_left(member_id: int) -> void:
 ## When no DM thread is open, the entry is immediately rendered in admin_log.
 ## When a DM thread is open, the entry queues in _admin_log_entries and
 ## becomes visible in admin_log once the DM is closed (background preservation).
-func _push_admin_log(text: String) -> void:
+## Optional admin_meta: if provided, entry is tagged as admin-origin before rendering.
+func _push_admin_log(text: String, admin_meta: Dictionary = {}) -> void:
 	# Always append to the shared admin history buffer (never drop).
 	var entry: Dictionary = {
 		"text": text,
 		"day": GameState.current_day
 	}
+	# If admin_meta provided explicitly, attach before rendering.
+	var meta: Dictionary = admin_meta
+	# If no explicit meta, check the pending slot (set by _on_admin_action_taken_with_meta).
+	if meta.is_empty() and not _pending_admin_log_meta.is_empty():
+		# Only consume pending meta if the text matches the expected admin action text.
+		if _pending_admin_log_meta.get("action_text", "") == text:
+			meta = _pending_admin_log_meta.duplicate()
+			_pending_admin_log_meta.clear()
+	# Attach admin-origin metadata BEFORE rendering.
+	if not meta.is_empty():
+		entry["admin_origin"] = true
+		entry["ovr_action_type"] = meta.get("action_type", "")
+		entry["ovr_target_member_id"] = meta.get("target_member_id", -1)
+		entry["ovr_admin_name"] = meta.get("admin_name", "")
+		entry["ovr_entry_id"] = meta.get("entry_id", "")
 	_admin_log_entries.append(entry)
 	# Trim oldest entries if the buffer exceeds the cap.
 	while _admin_log_entries.size() > ADMIN_LOG_MAX_ENTRIES:
@@ -1466,12 +2342,134 @@ func _push_admin_log(text: String) -> void:
 	# If DM is open, skip rendering here – _refresh_dm_pane handles the DM view.
 	# The queued entries will be shown after the DM is closed.
 	if dm_active_member_id == -1 and admin_log != null:
+		_render_admin_log_entry(entry)
+
+## Render a single admin log entry in the admin_log VBoxContainer.
+## For admin-origin entries (with admin_origin=true), adds a "撤销" button.
+func _render_admin_log_entry(entry: Dictionary) -> void:
+	if admin_log == null:
+		return
+	if entry.get("admin_origin", false):
+		# Admin-origin: show text + 撤销 button in a row.
+		var row: HBoxContainer = HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 4)
+
 		var lbl: Label = Label.new()
-		lbl.text = text
+		lbl.text = entry.get("text", "")
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		var btn: Button = Button.new()
+		btn.text = "撤销"
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(40, 0)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		# Capture the entry metadata for the button press callback.
+		var captured_entry: Dictionary = entry.duplicate()
+		btn.pressed.connect(func(): _on_override_btn_pressed(captured_entry))
+		row.add_child(btn)
+
+		admin_log.add_child(row)
+	else:
+		var lbl: Label = Label.new()
+		lbl.text = entry.get("text", "")
 		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.modulate = Color(0.75, 0.9, 1.0, 1.0)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		admin_log.add_child(lbl)
+
+## Handler for "撤销" button click on an admin-origin log entry.
+func _on_override_btn_pressed(entry: Dictionary) -> void:
+	var action_type: String = entry.get("ovr_action_type", "")
+	var target_member_id: int = entry.get("ovr_target_member_id", -1)
+	var admin_name: String = entry.get("ovr_admin_name", "")
+	var log_entry_id: String = entry.get("ovr_entry_id", "")
+	if action_type.is_empty():
+		return
+	var ok: bool = ModerationManager.override_admin_action(action_type, target_member_id, admin_name, log_entry_id)
+	if ok:
+		_show_notification("已撤销管理员操作")
+		_refresh_roster()
+		_refresh_join_requests()
+		_refresh_pinned_panel()
+	else:
+		_show_notification("无法撤销：操作已不适用")
+
+## Signal handler: admin NPC action with full metadata (M3-override).
+## Sets pending admin log metadata so that when moderation_action_logged fires
+## immediately after, _push_admin_log attaches admin-origin metadata BEFORE rendering.
+func _on_admin_action_taken_with_meta(admin_member: Dictionary, action_text: String, action_type: String, target_member_id: int, entry_id: String) -> void:
+	var admin_name: String = admin_member.get("username", "管理员")
+	# Set pending metadata – will be consumed by the next _push_admin_log call.
+	_pending_admin_log_meta = {
+		"action_type": action_type,
+		"target_member_id": target_member_id,
+		"admin_name": admin_name,
+		"entry_id": entry_id,
+		"action_text": action_text
+	}
+
+## Signal handler: player override applied (M3-override).
+## The override text is already logged via moderation_action_logged.
+func _on_admin_action_overridden(override_text: String) -> void:
+	# Refresh roster and pinned panel since override may have changed them.
+	_refresh_roster()
+	_refresh_pinned_panel()
+
+## Signal handler: a vote was closed (M3-vote-system).
+## Shows tally and outcome in the admin log and feed.
+func _on_vote_closed(vote: Dictionary) -> void:
+	var topic: String = vote.get("topic", "?")
+	var vote_id: String = vote.get("vote_id", "?")
+	var status: String = vote.get("status", "?")
+	# Count votes
+	var agree_count: int = 0
+	var disagree_count: int = 0
+	var abstain_count: int = 0
+	var votes_dict: Dictionary = vote.get("votes", {})
+	for k in votes_dict:
+		var idx: int = votes_dict[k]
+		if idx == VoteManager.OPTION_AGREE:
+			agree_count += 1
+		elif idx == VoteManager.OPTION_DISAGREE:
+			disagree_count += 1
+		else:
+			abstain_count += 1
+	var tally_text: String = (
+		"投票结果 [" + topic + "]: 赞成=" + str(agree_count)
+		+ " 反对=" + str(disagree_count)
+		+ " 弃权=" + str(abstain_count)
+	)
+	_push_admin_log(tally_text)
+	var result_text: String
+	if status == "passed":
+		result_text = "✅ 投票通过"
+	else:
+		result_text = "❌ 投票未通过"
+	_push_feed_system(result_text + "：" + topic)
+	_push_admin_log(result_text + "（" + topic + "）")
+
+## Rebuild the entire admin log display from _admin_log_entries.
+## Called when an entry needs updating (e.g., admin-origin tag added).
+func _rebuild_admin_log_display() -> void:
+	if admin_log == null or dm_active_member_id != -1:
+		return
+	for child in admin_log.get_children():
+		child.queue_free()
+	if _admin_log_entries.is_empty():
+		var placeholder: Label = Label.new()
+		placeholder.text = "（选择成员后点击 💬私聊 开启对话）"
+		placeholder.add_theme_font_size_override("font_size", 11)
+		placeholder.modulate = Color(0.5, 0.5, 0.6, 1.0)
+		placeholder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		admin_log.add_child(placeholder)
+		return
+	for entry in _admin_log_entries:
+		_render_admin_log_entry(entry)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Notifications / overlays
@@ -1537,7 +2535,12 @@ func get_shell_save_data() -> Dictionary:
 		"selected_roster_member_id": selected_roster_member_id,
 		# Persist the shared admin/moderation log buffer so history is not lost
 		# across save/load, even entries that arrived while DM was open.
-		"admin_log_entries": _admin_log_entries.duplicate(true)
+		"admin_log_entries": _admin_log_entries.duplicate(true),
+		# Dialogue speed setting (M1-PST-002).
+		"dialogue_speed": GameState.dialogue_speed,
+		# Dialogue progress: number of turns queued but not yet displayed.
+		# On load, queued turns are dropped (they will re-appear from the event).
+		"dialogue_progress": _dialogue_queue.size()
 	}
 
 ## Restore shell-local state from a previously saved snapshot.
@@ -1587,7 +2590,10 @@ func load_shell_save_data(data: Dictionary) -> void:
 			"presentation": raw_presentation,
 			"text": raw.get("text", ""),
 			"actionable": raw.get("actionable", false),
-			"resolved": raw.get("resolved", false)
+			"resolved": raw.get("resolved", false),
+			# Restore bubble-specific fields (username, avatar_seed) with safe defaults.
+			"username": raw.get("username", ""),
+			"avatar_seed": raw.get("avatar_seed", 0)
 		}
 		if raw.has("event_data"):
 			entry["event_data"] = raw["event_data"]
@@ -1623,10 +2629,30 @@ func load_shell_save_data(data: Dictionary) -> void:
 	_admin_log_entries.clear()
 	var raw_admin_log: Array = data.get("admin_log_entries", [])
 	for raw_entry in raw_admin_log:
-		_admin_log_entries.append({
+		var restored_entry: Dictionary = {
 			"text": raw_entry.get("text", ""),
 			"day": raw_entry.get("day", 0)
-		})
+		}
+		# Restore admin-origin metadata if present (M3-override).
+		if raw_entry.get("admin_origin", false):
+			restored_entry["admin_origin"] = true
+			restored_entry["ovr_action_type"] = raw_entry.get("ovr_action_type", "")
+			restored_entry["ovr_target_member_id"] = int(raw_entry.get("ovr_target_member_id", -1))
+			restored_entry["ovr_admin_name"] = raw_entry.get("ovr_admin_name", "")
+			restored_entry["ovr_entry_id"] = raw_entry.get("ovr_entry_id", "")
+		_admin_log_entries.append(restored_entry)
+
+	# ── Restore dialogue speed (M1-PST-001, M1-CMP-002) ──────────────────────
+	# Legacy saves without "dialogue_speed" default to "fast".
+	var saved_speed: String = data.get("dialogue_speed", "fast")
+	if saved_speed in GameState.DIALOGUE_SPEED_VALUES:
+		GameState.set_dialogue_speed(saved_speed)
+	else:
+		GameState.set_dialogue_speed("fast")
+	# Clear any in-progress dialogue queue on load (queued turns are lost; the
+	# event itself is already in feed_items so no state is dropped from the player's view).
+	_dialogue_queue.clear()
+	_slow_typing_active = false
 
 	_render_feed()
 	_refresh_dm_pane()

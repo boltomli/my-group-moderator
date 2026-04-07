@@ -8,7 +8,7 @@ extends Node
 ##   - Delayed consequences fire on the first eligible day
 ##   - Multiple items per day without multiplying decay
 ##   - No-item intervals advance safely
-##   - 2-4 item cadence baseline
+##   - 1-2 item cadence baseline
 
 func _ready() -> void:
 	call_deferred("_run_verification")
@@ -157,7 +157,7 @@ func _run_verification() -> void:
 	else:
 		print("  PASS: Delayed consequence consumed on trigger day")
 	
-	# ── VAL-PACING-004: 2-4 items per day cadence ────────────────────────────
+	# ── VAL-PACING-004: 1-2 items per day cadence ────────────────────────────
 	# Run a fresh sample across 3 consecutive logical days
 	GameState.initialize_new_game()
 	MemberGenerator.initialize_group(15)
@@ -178,13 +178,13 @@ func _run_verification() -> void:
 	
 	var total_in_range: int = 0
 	for dc in day_counts:
-		if dc >= 2 and dc <= 4:
+		if dc >= 1 and dc <= 2:
 			total_in_range += 1
 		else:
-			failures.append("VAL-PACING-004: Day count " + str(dc) + " is outside 2-4 range")
+			failures.append("VAL-PACING-004: Day count " + str(dc) + " is outside 1-2 range")
 	
 	if total_in_range == day_counts.size():
-		print("  PASS: All sampled days produced 2-4 items (counts: " + str(day_counts) + ")")
+		print("  PASS: All sampled days produced 1-2 items (counts: " + str(day_counts) + ")")
 	
 	# ── VAL-PACING-005: No-item intervals are safe ───────────────────────────
 	GameState.initialize_new_game()

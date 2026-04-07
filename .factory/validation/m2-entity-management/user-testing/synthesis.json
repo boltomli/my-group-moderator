@@ -1,0 +1,35 @@
+{
+  "milestone": "m2-entity-management",
+  "round": 1,
+  "status": "pass",
+  "assertionsSummary": {
+    "total": 18,
+    "passed": 18,
+    "failed": 0,
+    "blocked": 0
+  },
+  "passedAssertions": [
+    "M2-RUL-001",
+    "M2-RUL-002",
+    "M2-RUL-003",
+    "M2-BAN-001",
+    "M2-BAN-002",
+    "M2-BAN-003",
+    "M2-MUT-001",
+    "M2-MUT-002",
+    "M2-MUT-003",
+    "M2-MUT-004",
+    "M2-LNK-001",
+    "M2-LNK-002",
+    "M2-OBS-001",
+    "M2-OBS-002",
+    "M2-PST-001",
+    "M2-PST-002",
+    "M2-CMP-001",
+    "M2-CMP-002"
+  ],
+  "failedAssertions": [],
+  "blockedAssertions": [],
+  "appliedUpdates": [],
+  "previousRound": null
+}

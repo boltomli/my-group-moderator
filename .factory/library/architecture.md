@@ -117,13 +117,54 @@ Workers should preserve these invariants:
 5. A moderation or DM action should have one authoritative state transition and one visible outcome path.
 6. Save/load should restore the same logical session state without replaying resolved work.
 
+## Content Provider Layer (NEW — M1+)
+
+- `scripts/ContentProvider.gd` is a new autoload singleton that abstracts dialogue content.
+- EventManager obtains dialogue data (turns, speakers, text) exclusively through ContentProvider.
+- Default implementation loads JSON templates from `res://data/dialogues/`.
+- Each event ID maps to a dialogue structure: `{ turns: [{ speaker_role, text }], major: bool }`.
+- Major events have ≥ 2 turns (multi-speaker dialogue); minor events have 1 turn (single bubble).
+- ContentProvider gracefully degrades (returns empty/default data) when JSON is missing/malformed.
+- The abstraction is designed for future replacement with a network API backend.
+
+## Vote Manager (NEW — M3)
+
+- `scripts/VoteManager.gd` is a new autoload singleton that manages group votes.
+- Owns: active votes, closed votes, NPC voting behavior.
+- NPC vote tendencies are derived from personality types in MemberGenerator.
+- Vote results can trigger real management actions via the action dispatch layer.
+
+## NPC Admin System (NEW — M3)
+
+- Admin appointments and autonomous actions are managed by ModerationManager.
+- Admin NPCs have a limited permission set: short-term ban (≤3 days), approve/reject join requests, pin messages.
+- Admin NPCs cannot: permanent kick, modify rules, demote other admins.
+- Autonomous actions fire during on_day_advanced() and appear in admin log with admin-origin metadata.
+- The player (group owner) can override any admin decision.
+
+## Action Dispatch Layer (NEW — M2+)
+
+- Event choices can include an optional `action` field alongside stat outcomes.
+- Game.gd's event resolution dispatches actions to ModerationManager methods.
+- Action types: add_rule, edit_rule, remove_rule, temp_ban, kick, global_mute, trigger_vote.
+- Choices without an `action` field retain existing stat-only behavior (backward compatible).
+
+## Global Mute (NEW — M2)
+
+- ModerationManager owns global mute state (active flag, expire day).
+- During mute: feed suppresses member messages, activity decays faster.
+- Mute auto-expires via on_day_advanced().
+
 ## Recommended Change Boundaries
 
 To keep implementation understandable, prefer these boundaries:
 - shell layout/rendering changes in `Game.tscn` + `Game.gd`
 - progression scheduling in `GameState.gd` and/or a dedicated progression helper
 - event/feed state in `EventManager.gd`
-- roster/moderation state near `MemberGenerator.gd` or a dedicated moderation helper
+- dialogue content abstraction in `ContentProvider.gd`
+- roster/moderation state in `MemberGenerator.gd` and `ModerationManager.gd`
+- voting state in `VoteManager.gd`
 - save schema changes only through `SaveManager.gd`
+- dialogue JSON templates in `data/dialogues/`
 
 Avoid burying canonical gameplay state inside scene-only nodes when it must survive reload or be validated headlessly.

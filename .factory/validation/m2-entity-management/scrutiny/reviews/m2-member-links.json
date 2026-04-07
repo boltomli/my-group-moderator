@@ -1,0 +1,34 @@
+{
+  "featureId": "m2-member-links",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "d533c84",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The feature adds URL detection, feed styling, and a verifier, but it does not fully satisfy M2-LNK-001 because the implementation never guarantees a link-bearing feed message for `viral_post`, and the verifier masks that gap by injecting synthetic entries instead of proving the real event-to-feed path for the new link content.",
+    "issues": [
+      {
+        "file": "scripts/Game.gd",
+        "line": 1115,
+        "severity": "blocking",
+        "description": "URL detection only matches the literal substrings `http://` and `https://`. The validation contract requires support for 'URL-style text' in feed messages, but this implementation misses common URL forms such as `www.example.com` or bare domains, so legitimate link messages will render as normal bubbles without the promised visual distinction."
+      },
+      {
+        "file": "scripts/LinkDisplayVerifier.gd",
+        "line": 187,
+        "severity": "blocking",
+        "description": "The verifier does not prove M2-LNK-001 for the newly added dialogue content. Instead of pushing the real `viral_post` or `knowledge_sharing` events through the production path, it manually appends synthetic feed entries with `has_link=true`. That allows the verifier to pass even if the real event→dialogue→feed pipeline never surfaces those link-bearing messages, creating a mismatch between implementation coverage and the intended behavior."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The worker skill does not warn about Godot's node auto-rename behavior when tests queue_free and recreate same-named nodes in the same parent, even though this feature's verifier spent substantial effort debugging that exact issue.",
+      "evidence": "Mission handoff for `m2-member-links` reports the verifier needed 3+ process-frame waits to avoid BubbleRow name conflicts, and `scripts/LinkDisplayVerifier.gd` contains repeated cleanup/frame-wait logic to work around it."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Review failed. The visual treatment works for literal `http(s)` strings, but the feature is under-implemented for broader URL-style text and the verifier does not adequately exercise the real production path for the newly added link-bearing events."
+}

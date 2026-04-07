@@ -1,0 +1,34 @@
+{
+  "featureId": "m2-persistence",
+  "reviewedAt": "2026-04-08T00:00:00Z",
+  "commitId": "67f818eff44285fec5e3431f5fe67c7d8aed8aca",
+  "transcriptSkeletonReviewed": true,
+  "diffReviewed": true,
+  "status": "fail",
+  "codeReview": {
+    "summary": "The persistence wiring for global mute state is already present and the added verifier checks parts of that path, but the verifier does not actually prove the feature requirement that action-bearing event data is loaded via ContentProvider and remains compatible with the real gameplay UI flow. It also misses a concrete UI regression for single-turn events where the selection panel shows the narrated event text instead of the ContentProvider dialogue bubble text.",
+    "issues": [
+      {
+        "file": "scripts/M2PersistenceVerifier.gd",
+        "line": 245,
+        "severity": "blocking",
+        "description": "M2-PST-002 is under-verified: the verifier only inspects EventManager.events_pool / duplicated pending_events and never exercises the real gameplay path that displays or persists action-bearing event dialogue through ContentProvider-backed feed entries. This can pass even if Game/EventManager integration stops sourcing event dialogue from ContentProvider, so it does not validate the feature requirement or catch regressions in the actual user-visible flow."
+      },
+      {
+        "file": "scripts/Game.gd",
+        "line": 1023,
+        "severity": "blocking",
+        "description": "When an actionable event is selected, the selection panel renders event_data.text instead of the ContentProvider dialogue text shown in the feed bubble. For single-turn M2 events, this means the action-bearing event data is not presented through the same ContentProvider-backed content path the feature requires, creating a real mismatch between the implemented UI flow and the verifier coverage."
+      }
+    ]
+  },
+  "sharedStateObservations": [
+    {
+      "area": "skills",
+      "observation": "The godot-gameplay-worker skill says persistence/action features should validate through real production paths, but this worker manually duplicates event preparation and only inspects raw EventManager state for M2-PST-002 instead of driving the ContentProvider -> EventManager -> Game flow.",
+      "evidence": "Skill: .factory/skills/godot-gameplay-worker/SKILL.md requires exercising real production code paths. Transcript/handoff and scripts/M2PersistenceVerifier.gd:289-360 show the verifier deep-copies troll_link and inspects pending_events rather than using Game.tscn or _push_feed_event for M2-PST-002."
+    }
+  ],
+  "addressesFailureFrom": null,
+  "summary": "Review failed: one verifier gap leaves M2-PST-002 unproven in the real UI/content path, and one gameplay bug shows selected event text diverging from ContentProvider-backed dialogue."
+}
