@@ -31,6 +31,8 @@ signal observer_promoted(member: Dictionary)
 signal publicity_surge(new_request_count: int)
 signal moderation_action_logged(text: String)
 signal rules_changed
+signal global_mute_started(duration_days: int)
+signal global_mute_ended
 
 # ── Timed bans ────────────────────────────────────────────────────────────────
 # Each entry: { member_id, member_data, expire_day }
@@ -72,6 +74,16 @@ const OBSERVER_DURATION_DAYS: int = 2  # days of observation before full members
 var surge_pending_count: int = 0
 const PUBLICITY_SURGE_MIN: int = 3   # min new requests added by a surge
 const PUBLICITY_SURGE_MAX: int = 7   # max new requests added by a surge
+
+# ── Global mute (M2-MUT) ──────────────────────────────────────────────────────
+# global_mute_active: true while a group-wide mute is in effect.
+# global_mute_expire_day: the first logical day on which the mute is no longer active.
+# During mute, feed suppresses member chat bubbles (only system messages shown),
+# and activity decays at an accelerated rate (-5/day on top of normal -2/day).
+var global_mute_active: bool = false
+var global_mute_expire_day: int = 0
+# Extra activity decay per day during global mute (stacked on top of GameState's normal -2/day).
+const GLOBAL_MUTE_ACTIVITY_DECAY: int = 5
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -514,6 +526,34 @@ func trigger_publicity_surge() -> int:
 	return count
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Global mute (M2-MUT-001 … M2-MUT-004)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Apply a group-wide mute for duration_days logical days.
+## During mute: feed suppresses member chat bubbles, activity decays faster.
+## Calling this while a mute is already active resets/extends the expire day.
+func apply_global_mute(duration_days: int) -> void:
+	global_mute_active = true
+	global_mute_expire_day = GameState.current_day + duration_days
+	global_mute_started.emit(duration_days)
+	moderation_action_logged.emit(
+		"🔇 全员禁言 " + str(duration_days) + " 天（截止第 " + str(global_mute_expire_day) + " 天）"
+	)
+
+## Returns true while the global mute is active.
+func is_global_mute_active() -> bool:
+	return global_mute_active
+
+## Check whether the global mute has expired on this day advance.
+## Called from on_day_advanced(); emits global_mute_ended when mute lifts.
+func check_global_mute_expiry() -> void:
+	if global_mute_active and global_mute_expire_day <= GameState.current_day:
+		global_mute_active = false
+		global_mute_expire_day = 0
+		global_mute_ended.emit()
+		moderation_action_logged.emit("🔊 全员禁言已解除，群聊恢复正常")
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day-advance hooks (called by Game.gd after GameState.day_advanced)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -522,6 +562,7 @@ func on_day_advanced() -> void:
 	check_ban_expirations()
 	check_registration_expiry()
 	check_observer_promotions()
+	check_global_mute_expiry()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Persistence
@@ -548,7 +589,9 @@ func get_save_data() -> Dictionary:
 		"group_rules": rules_list,
 		"rule_id_counter": _rule_id_counter,
 		"observer_members": observers_list,
-		"surge_pending_count": surge_pending_count
+		"surge_pending_count": surge_pending_count,
+		"global_mute_active": global_mute_active,
+		"global_mute_expire_day": global_mute_expire_day
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -599,6 +642,10 @@ func load_save_data(data: Dictionary) -> void:
 	# Restore publicity surge tracking (safe default: 0).
 	surge_pending_count = data.get("surge_pending_count", 0)
 
+	# Restore global mute state (safe defaults for legacy saves: inactive).
+	global_mute_active = data.get("global_mute_active", false)
+	global_mute_expire_day = data.get("global_mute_expire_day", 0)
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -613,3 +660,6 @@ func reset() -> void:
 	# Reset observer state
 	observer_members.clear()
 	surge_pending_count = 0
+	# Reset global mute state
+	global_mute_active = false
+	global_mute_expire_day = 0

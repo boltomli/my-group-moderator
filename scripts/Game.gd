@@ -203,6 +203,8 @@ func _connect_signals() -> void:
 	ModerationManager.observer_admitted.connect(_on_observer_admitted)
 	ModerationManager.observer_promoted.connect(_on_observer_promoted)
 	ModerationManager.publicity_surge.connect(_on_publicity_surge)
+	ModerationManager.global_mute_started.connect(_on_global_mute_started)
+	ModerationManager.global_mute_ended.connect(_on_global_mute_ended)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -248,6 +250,10 @@ func _on_pacing_changed(_mode: String) -> void:
 func _on_day_advanced(new_day: int) -> void:
 	# Process timed moderation state for the new day (bans, registration expiry).
 	ModerationManager.on_day_advanced()
+	# Apply extra activity decay during global mute (M2-MUT-003).
+	# This stacks on top of GameState's normal -2/day passive decay.
+	if ModerationManager.is_global_mute_active():
+		GameState.modify_stat("activity", -ModerationManager.GLOBAL_MUTE_ACTIVITY_DECAY)
 	_update_stats_bar()
 	_refresh_roster()
 	_refresh_join_requests()
@@ -443,6 +449,19 @@ func _compact_bubble_text(event_data: Dictionary) -> String:
 			return title
 
 func _push_feed_event(event_data: Dictionary) -> String:
+	# During global mute: suppress member chat bubbles (M2-MUT-002).
+	# Only system-type messages are allowed through; all member-attributed
+	# chat bubbles are silently dropped while the mute is active.
+	if ModerationManager.is_global_mute_active():
+		# Push a single system message acknowledging the muted event instead.
+		_push_feed_system("🔇 [全员禁言中] " + event_data.get("title", "事件已被静默处理"))
+		# Return empty string — no actionable feed entry is created.
+		# Mark the event as implicitly resolved so it doesn't linger in pending.
+		var instance_id: String = event_data.get("instance_id", "")
+		if instance_id != "":
+			resolved_ids[instance_id] = true
+		return ""
+
 	# Check if this event has multi-turn dialogue data.
 	# Multi-turn: events tagged major=true with ≥2 turns from ContentProvider.
 	# The dialogue is already embedded in event_data by _prepare_event().
@@ -1458,6 +1477,14 @@ func _on_publicity_surge(new_request_count: int) -> void:
 	_push_feed_system("📣 宣传效果！新增 " + str(new_request_count) + " 条入群申请")
 	_show_notification("宣传推广：" + str(new_request_count) + " 人申请加入！")
 	_refresh_join_requests()
+
+func _on_global_mute_started(duration_days: int) -> void:
+	_push_feed_system("🔇 全员禁言已开始，持续 " + str(duration_days) + " 天")
+	_show_notification("全员禁言中！群聊消息被屏蔽")
+
+func _on_global_mute_ended() -> void:
+	_push_feed_system("🔊 全员禁言已解除，群聊恢复正常")
+	_show_notification("禁言结束，群聊恢复")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Rules pane – mutable group rules (VAL-MOD-007)
