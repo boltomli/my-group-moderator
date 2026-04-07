@@ -328,6 +328,52 @@ func _get_bubble_text(event_data: Dictionary) -> String:
 	# Fallback: generate compact in-world snippet from event metadata
 	return _compact_bubble_text(event_data)
 
+# Resolve a speaker member from a dialogue turn's speaker_role.
+# speaker_role can be: "member1" | "member2" | "bystander" | "system"
+# member1/member2 map to event_data's member1_id/member2_id respectively.
+# bystander picks a random active non-observer member that differs from member1/member2.
+func _resolve_turn_speaker_member(speaker_role: String, event_data: Dictionary) -> Dictionary:
+	match speaker_role:
+		"member1":
+			if event_data.has("member1_id"):
+				var m1_id_val = event_data["member1_id"]
+				if m1_id_val != null:
+					var m1_id: int = int(m1_id_val)
+					if m1_id > 0:
+						var m1: Dictionary = MemberGenerator.get_member(m1_id)
+						if not m1.is_empty():
+							return m1
+		"member2":
+			if event_data.has("member2_id"):
+				var m2_id_val = event_data["member2_id"]
+				if m2_id_val != null:
+					var m2_id: int = int(m2_id_val)
+					if m2_id > 0:
+						var m2: Dictionary = MemberGenerator.get_member(m2_id)
+						if not m2.is_empty():
+							return m2
+		"bystander":
+			# Pick a random active member that is not member1 or member2
+			var exclude_ids: Array[int] = []
+			if event_data.has("member1_id") and event_data["member1_id"] != null:
+				exclude_ids.append(int(event_data["member1_id"]))
+			if event_data.has("member2_id") and event_data["member2_id"] != null:
+				exclude_ids.append(int(event_data["member2_id"]))
+			var candidates: Array[Dictionary] = []
+			for m in MemberGenerator.get_members_data():
+				var mid: int = m.get("id", -1)
+				if mid not in exclude_ids and not ModerationManager.is_observer(mid):
+					candidates.append(m)
+			if candidates.size() > 0:
+				return candidates[randi() % candidates.size()]
+			# Fall back to any active member
+			var all_members: Array[Dictionary] = MemberGenerator.get_members_data()
+			if all_members.size() > 0:
+				return all_members[randi() % all_members.size()]
+		"system":
+			pass  # system turns render without a speaker member
+	return {}
+
 # Generate a compact in-world chat message for an event (fallback for missing dialogue data).
 func _compact_bubble_text(event_data: Dictionary) -> String:
 	var category: String = event_data.get("category", "")
@@ -355,13 +401,105 @@ func _compact_bubble_text(event_data: Dictionary) -> String:
 			return title
 
 func _push_feed_event(event_data: Dictionary) -> String:
+	# Check if this event has multi-turn dialogue data.
+	# Multi-turn: events tagged major=true with ≥2 turns from ContentProvider.
+	# The dialogue is already embedded in event_data by _prepare_event().
+	var dialogue: Dictionary = event_data.get("dialogue", {})
+	if dialogue.is_empty():
+		# Fallback: fetch directly from ContentProvider if not pre-embedded.
+		var event_id: String = event_data.get("id", "")
+		if event_id != "":
+			dialogue = ContentProvider.get_dialogue(event_id)
+
+	var turns: Array = dialogue.get("turns", [])
+	var is_major: bool = dialogue.get("major", false) and turns.size() >= 2
+
+	if is_major:
+		return _push_multi_turn_event(event_data, turns)
+	else:
+		return _push_single_turn_event(event_data, turns)
+
+# Push a multi-turn event: N-1 non-actionable context bubbles + 1 final actionable bubble.
+# All turns share the same event_instance_id. Only the last entry is actionable.
+# The actionable entry carries event_data so choices can be presented when clicked.
+func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
+	var instance_id: String = event_data.get("instance_id", "")
+	var event_template_id: String = event_data.get("id", "")
+	var last_actionable_id: String = ""
+
+	for i in range(turns.size()):
+		var turn: Dictionary = turns[i]
+		var speaker_role: String = turn.get("speaker_role", "member1")
+		var text: String = turn.get("text", "")
+		var is_last_turn: bool = (i == turns.size() - 1)
+
+		# Resolve the speaker member for this turn
+		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+		var username: String = speaker_member.get("username", "")
+		var avatar_seed: int = speaker_member.get("avatar_seed", 0)
+
+		# Handle system-role turns without a speaker
+		if speaker_role == "system" or (username.is_empty() and speaker_member.is_empty()):
+			# Push as a system-style row (no avatar)
+			var sys_entry: Dictionary = {
+				"id": _next_feed_id(),
+				"type": "event",
+				"presentation": "system",
+				"text": text,
+				"actionable": false,
+				"resolved": false,
+				"event_instance_id": instance_id
+			}
+			feed_items.append(sys_entry)
+			continue
+
+		# Push a bubble entry for this turn
+		var entry_id: String = _next_feed_id()
+		var entry: Dictionary = {
+			"id": entry_id,
+			"type": "event",
+			"presentation": "bubble",
+			"text": text,
+			"username": username,
+			"avatar_seed": avatar_seed,
+			# Only the last turn is actionable (and holds event_data for choices)
+			"actionable": is_last_turn,
+			"resolved": false,
+			"event_instance_id": instance_id,
+			"event_id": event_template_id,
+			# Store turn index so verifiers can check ordering
+			"turn_index": i,
+			"turn_count": turns.size()
+		}
+		if is_last_turn:
+			# Only the last turn carries event_data so the selection panel can show choices.
+			entry["event_data"] = event_data
+			last_actionable_id = entry_id
+
+		feed_items.append(entry)
+
+	_render_feed()
+	return last_actionable_id
+
+# Push a single-turn event: one actionable bubble followed immediately by choice panel.
+func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
 	var entry_id: String = _next_feed_id()
 
-	# Get dialogue text via ContentProvider (with fallback)
-	var bubble_text: String = _get_bubble_text(event_data)
+	# Determine text: use first turn if available, else fallback
+	var bubble_text: String = ""
+	var speaker_role: String = "member1"
+	if turns.size() > 0:
+		var first_turn: Dictionary = turns[0]
+		bubble_text = first_turn.get("text", "")
+		speaker_role = first_turn.get("speaker_role", "member1")
+	if bubble_text.is_empty():
+		bubble_text = _compact_bubble_text(event_data)
 
-	# Resolve speaker member for avatar + username
-	var speaker_member: Dictionary = _resolve_event_speaker_member(event_data)
+	# Resolve speaker for this single turn
+	var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
+	if speaker_member.is_empty():
+		# Fallback to event's primary member
+		speaker_member = _resolve_event_speaker_member(event_data)
 	var username: String = speaker_member.get("username", "")
 	var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
@@ -378,7 +516,9 @@ func _push_feed_event(event_data: Dictionary) -> String:
 		"event_id": event_data.get("id", ""),
 		# Store the per-instance identity so deduplication and resolution can use
 		# stable instance IDs rather than shared template IDs.
-		"event_instance_id": event_data.get("instance_id", "")
+		"event_instance_id": event_data.get("instance_id", ""),
+		"turn_index": 0,
+		"turn_count": 1
 	}
 	feed_items.append(entry)
 	_render_feed()
