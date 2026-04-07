@@ -6,7 +6,7 @@
       "text": "{member1} 在群里发布了一条疑似钓鱼链接，已有几名成员点击。",
       "category": "moderation",
       "choices": [
-        {"text": "立即删除并封禁", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": -5}]},
+        {"text": "立即删除并封禁", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": -5}], "action": {"type": "temp_ban", "target": "member1", "duration": 3}},
         {"text": "删除并警告", "outcomes": [{"stat": "reputation", "amount": 6}, {"stat": "morale", "amount": 3}]},
         {"text": "提醒群员勿点击", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "activity", "amount": 5}]}
       ]
@@ -18,9 +18,9 @@
       "category": "drama",
       "choices": [
         {"text": "私聊双方调解", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "activity", "amount": -5}]},
-        {"text": "全员禁言冷静十分钟", "outcomes": [{"stat": "activity", "amount": -10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "全员禁言冷静十分钟", "outcomes": [{"stat": "activity", "amount": -10}, {"stat": "reputation", "amount": 5}], "action": {"type": "global_mute", "duration": 1}},
         {"text": "让他们吵完", "outcomes": [{"stat": "activity", "amount": 15}, {"stat": "morale", "amount": -10}]},
-        {"text": "把两人都踢出群", "outcomes": [{"stat": "reputation", "amount": -10}, {"stat": "morale", "amount": 5}]}
+        {"text": "把两人都踢出群", "outcomes": [{"stat": "reputation", "amount": -10}, {"stat": "morale", "amount": 5}], "action": {"type": "kick", "target": "member1"}}
       ]
     },
     {
@@ -40,9 +40,9 @@
       "text": "{member1} 疯狂发送无意义消息，消息记录已被刷满。",
       "category": "moderation",
       "choices": [
-        {"text": "开启全员禁言", "outcomes": [{"stat": "activity", "amount": -15}, {"stat": "reputation", "amount": 8}]},
-        {"text": "仅禁言该成员", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 5}]},
-        {"text": "踢出群聊", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": -3}]}
+        {"text": "开启全员禁言", "outcomes": [{"stat": "activity", "amount": -15}, {"stat": "reputation", "amount": 8}], "action": {"type": "global_mute", "duration": 1}},
+        {"text": "仅禁言该成员", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 5}], "action": {"type": "temp_ban", "target": "member1", "duration": 1}},
+        {"text": "踢出群聊", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": -3}], "action": {"type": "kick", "target": "member1"}}
       ]
     },
     {
@@ -84,7 +84,7 @@
       "text": "群员们正在讨论某条群规是否合理，{member1} 带头质疑，讨论越来越激烈。",
       "category": "drama",
       "choices": [
-        {"text": "开放投票修改规则", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "activity", "amount": 10}]},
+        {"text": "开放投票修改规则", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "activity", "amount": 10}], "action": {"type": "add_rule", "text": "经群员投票：优化后的新版群规已生效"}},
         {"text": "解释规则存在的必要性", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 3}]},
         {"text": "强制执行，不接受讨论", "outcomes": [{"stat": "reputation", "amount": -8}, {"stat": "morale", "amount": -5}]}
       ]
@@ -118,7 +118,7 @@
       "category": "drama",
       "choices": [
         {"text": "彻查并公布结果", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": -8}]},
-        {"text": "悄悄踢出疑似者", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "reputation", "amount": -5}]},
+        {"text": "悄悄踢出疑似者", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "reputation", "amount": -5}], "action": {"type": "kick", "target": "member1"}},
         {"text": "以后谨慎分享敏感内容", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 5}]}
       ]
     },
@@ -139,9 +139,9 @@
       "text": "{member1} 长期在群里发表负能量言论，已有多名成员私聊表示不满。",
       "category": "moderation",
       "choices": [
-        {"text": "永久封禁", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 5}]},
+        {"text": "永久封禁", "outcomes": [{"stat": "morale", "amount": 10}, {"stat": "reputation", "amount": 5}], "action": {"type": "kick", "target": "member1"}},
         {"text": "最后警告", "outcomes": [{"stat": "morale", "amount": 3}, {"stat": "activity", "amount": -3}]},
-        {"text": "设置禁言观察期", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 3}]}
+        {"text": "设置禁言观察期", "outcomes": [{"stat": "activity", "amount": -5}, {"stat": "reputation", "amount": 3}], "action": {"type": "temp_ban", "target": "member1", "duration": 3}}
       ]
     },
     {
@@ -161,9 +161,9 @@
       "text": "有人加群后立刻发布大量广告，{member1} 似乎是营销号。",
       "category": "moderation",
       "choices": [
-        {"text": "立刻踢出并举报", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": 5}]},
+        {"text": "立刻踢出并举报", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "morale", "amount": 5}], "action": {"type": "kick", "target": "member1"}},
         {"text": "删广告并警告", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
-        {"text": "设置新人发言限制", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 8}]}
+        {"text": "设置新人发言限制", "outcomes": [{"stat": "activity", "amount": -8}, {"stat": "reputation", "amount": 8}], "action": {"type": "add_rule", "text": "禁止新人发布广告内容"}}
       ]
     },
     {
@@ -260,7 +260,7 @@
       "text": "{member1} 在群里威胁要公开 {member2} 的私人信息。",
       "category": "moderation",
       "choices": [
-        {"text": "立即封禁并保存证据", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "morale", "amount": 10}]},
+        {"text": "立即封禁并保存证据", "outcomes": [{"stat": "reputation", "amount": 15}, {"stat": "morale", "amount": 10}], "action": {"type": "temp_ban", "target": "member1", "duration": 7}},
         {"text": "删除消息并严厉警告", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
         {"text": "通知平台管理员处理", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "activity", "amount": -3}]}
       ]
@@ -337,7 +337,7 @@
       "text": "论坛平台宣布了新的内容政策，部分群内日常讨论可能违规。",
       "category": "moderation",
       "choices": [
-        {"text": "及时更新群规，主动适应", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "activity", "amount": -5}]},
+        {"text": "及时更新群规，主动适应", "outcomes": [{"stat": "reputation", "amount": 10}, {"stat": "activity", "amount": -5}], "action": {"type": "add_rule", "text": "遵守平台最新内容政策，禁止违规讨论"}},
         {"text": "讨论应对策略", "outcomes": [{"stat": "morale", "amount": 5}, {"stat": "activity", "amount": 8}]},
         {"text": "观望，等平台明确说法", "outcomes": [{"stat": "reputation", "amount": -5}, {"stat": "activity", "amount": 3}]}
       ]
@@ -392,9 +392,9 @@
       "text": "{member1} 利用群内独家资讯在外部牟利，并炫耀自己赚了不少钱。",
       "category": "moderation",
       "choices": [
-        {"text": "立即踢出，声明群规", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 5}]},
+        {"text": "立即踢出，声明群规", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 5}], "action": {"type": "kick", "target": "member1"}},
         {"text": "私聊警告并要求道歉", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
-        {"text": "修改群规，明确禁止", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}]}
+        {"text": "修改群规，明确禁止", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}], "action": {"type": "add_rule", "text": "禁止利用群内独家资讯进行牟利"}}
       ]
     },
     {
@@ -438,7 +438,7 @@
       "choices": [
         {"text": "要求删帖并公开道歉", "outcomes": [{"stat": "reputation", "amount": 12}, {"stat": "morale", "amount": 3}]},
         {"text": "私下处理，不扩大影响", "outcomes": [{"stat": "reputation", "amount": 3}, {"stat": "morale", "amount": 5}]},
-        {"text": "制定明确反抄袭群规", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}]}
+        {"text": "制定明确反抄袭群规", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "activity", "amount": -3}], "action": {"type": "add_rule", "text": "禁止发布任何形式的抄袭内容"}}
       ]
     },
     {
@@ -513,7 +513,7 @@
       "text": "你发起了群规修改意见征集，{member1} 提出了很多有建设性的意见。",
       "category": "growth",
       "choices": [
-        {"text": "采纳建议，公开更新群规", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 10}]},
+        {"text": "采纳建议，公开更新群规", "outcomes": [{"stat": "morale", "amount": 12}, {"stat": "reputation", "amount": 10}], "action": {"type": "add_rule", "text": "根据群员建议优化：新版群规已公告"}},
         {"text": "部分采纳，说明理由", "outcomes": [{"stat": "morale", "amount": 8}, {"stat": "reputation", "amount": 8}]},
         {"text": "感谢反馈但维持现状", "outcomes": [{"stat": "morale", "amount": -3}, {"stat": "reputation", "amount": 3}]}
       ]
@@ -524,7 +524,7 @@
       "text": "你发现 {member1} 是某媒体记者，正在潜伏收集群内话题用于报道。",
       "category": "moderation",
       "choices": [
-        {"text": "立即踢出并警告群员", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}]},
+        {"text": "立即踢出并警告群员", "outcomes": [{"stat": "reputation", "amount": 8}, {"stat": "morale", "amount": 5}], "action": {"type": "kick", "target": "member1"}},
         {"text": "私聊要求其遵守群规", "outcomes": [{"stat": "reputation", "amount": 5}, {"stat": "morale", "amount": 3}]},
         {"text": "接受采访，主动曝光群组", "outcomes": [{"stat": "member_count", "amount": 10}, {"stat": "reputation", "amount": -5}]}
       ]

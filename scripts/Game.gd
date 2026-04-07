@@ -993,6 +993,22 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 
+	# ── Action dispatch (M2) ──────────────────────────────────────────────────
+	# If the chosen option has an 'action' field, dispatch the corresponding
+	# real management action via ModerationManager. Options without an action
+	# field retain existing stat-only behavior (backward compatible).
+	if result.has("choice"):
+		var chosen: Dictionary = result["choice"]
+		if chosen.has("action"):
+			# Retrieve the event_data from the feed entry so we can resolve
+			# member references (member1, member2) to their actual IDs.
+			var action_event_data: Dictionary = {}
+			for ae_entry in feed_items:
+				if ae_entry["id"] == entry_id:
+					action_event_data = ae_entry.get("event_data", {})
+					break
+			_dispatch_action(chosen["action"], action_event_data)
+
 	# Check if this event resolution triggers a publicity/promotion surge.
 	# Publicity events (viral_post, influencer_shoutout, group_collab, etc.)
 	# resolved positively should drive visible application inflow instead of
@@ -1016,6 +1032,67 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 	# next day's auto-progression will surface a fresh batch).
 	if not _has_unresolved_events():
 		_push_feed_idle()
+
+## Dispatch a real management action from an event choice's 'action' field.
+##
+## Supported action types:
+##   add_rule    – ModerationManager.add_rule(action.text)
+##   edit_rule   – ModerationManager.edit_rule(action.rule_id, action.text)
+##   remove_rule – ModerationManager.remove_rule(action.rule_id)
+##   temp_ban    – ModerationManager.apply_temp_ban(resolved_member_id, action.duration)
+##   kick        – ModerationManager.kick_member(resolved_member_id)
+##   global_mute – ModerationManager.apply_global_mute(action.duration) [M2 global-mute feature]
+##
+## 'target' in ban/kick actions is a speaker_role ("member1" | "member2") resolved
+## to the actual member_id from event_data at dispatch time.
+##
+## Choices without an 'action' field are left unchanged (backward compatible).
+func _dispatch_action(action: Dictionary, event_data: Dictionary) -> void:
+	var action_type: String = action.get("type", "")
+	match action_type:
+		"add_rule":
+			var rule_text: String = action.get("text", "")
+			if rule_text != "":
+				ModerationManager.add_rule(rule_text)
+
+		"edit_rule":
+			var rule_id: String = action.get("rule_id", "")
+			var new_text: String = action.get("text", "")
+			if rule_id != "" and new_text != "":
+				ModerationManager.edit_rule(rule_id, new_text)
+
+		"remove_rule":
+			var rule_id: String = action.get("rule_id", "")
+			if rule_id != "":
+				ModerationManager.remove_rule(rule_id)
+
+		"temp_ban":
+			var target_role: String = action.get("target", "member1")
+			var duration: int = action.get("duration", 3)
+			var target_member: Dictionary = _resolve_turn_speaker_member(target_role, event_data)
+			if not target_member.is_empty():
+				var target_id: int = target_member.get("id", -1)
+				if target_id != -1:
+					ModerationManager.apply_temp_ban(target_id, duration)
+
+		"kick":
+			var target_role: String = action.get("target", "member1")
+			var target_member: Dictionary = _resolve_turn_speaker_member(target_role, event_data)
+			if not target_member.is_empty():
+				var target_id: int = target_member.get("id", -1)
+				if target_id != -1:
+					ModerationManager.kick_member(target_id)
+
+		"global_mute":
+			# global_mute action — handled by M2 global-mute feature (ModerationManager.apply_global_mute).
+			# Guard against method not yet existing for forward-compatibility in this feature.
+			var duration: int = action.get("duration", 1)
+			if ModerationManager.has_method("apply_global_mute"):
+				ModerationManager.apply_global_mute(duration)
+
+		_:
+			# Unknown action type: log and ignore (forward-compatible).
+			_push_admin_log("⚠ 未知管理动作类型: " + action_type)
 
 func _clear_selection_panel() -> void:
 	selection_title.text = "💬 等待选择事项..."
