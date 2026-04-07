@@ -163,6 +163,9 @@ func _connect_signals() -> void:
 	ModerationManager.applicant_auto_admitted.connect(_on_applicant_auto_admitted)
 	ModerationManager.moderation_action_logged.connect(_push_admin_log)
 	ModerationManager.rules_changed.connect(_refresh_rules_panel)
+	ModerationManager.observer_admitted.connect(_on_observer_admitted)
+	ModerationManager.observer_promoted.connect(_on_observer_promoted)
+	ModerationManager.publicity_surge.connect(_on_publicity_surge)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stats bar
@@ -670,6 +673,12 @@ func _on_choice_selected(entry_id: String, event_id: String, choice_index: int) 
 			if outcome.has("stat") and outcome.has("amount"):
 				GameState.modify_stat(outcome["stat"], outcome["amount"])
 
+	# Check if this event resolution triggers a publicity/promotion surge.
+	# Publicity events (viral_post, influencer_shoutout, group_collab, etc.)
+	# resolved positively should drive visible application inflow instead of
+	# (or in addition to) direct member_count bumps.
+	_check_publicity_surge_from_resolution(entry_id, choice_index)
+
 	# Do NOT advance the day here – multiple items can be resolved within
 	# one logical day without triggering duplicate day decay.
 	# Day advancement is handled exclusively by the pacing timer in GameState.
@@ -693,6 +702,45 @@ func _clear_selection_panel() -> void:
 	selection_text.text = "从上方群聊列表点击可处理的事项。"
 	for child in selection_choices.get_children():
 		child.queue_free()
+
+## Check if the resolved event + choice should trigger a publicity/promotion surge.
+## Publicity events: viral_post, influencer_shoutout, group_collab, qa_session,
+## expert_join, group_burnout(help choice), and any event with category "growth"
+## whose first choice (most positive outcome) was selected.
+## Surge is triggered at most once per event resolution to avoid doubling.
+func _check_publicity_surge_from_resolution(entry_id: String, choice_index: int) -> void:
+	# Find the feed entry to inspect event data
+	var event_data: Dictionary = {}
+	for entry in feed_items:
+		if entry["id"] == entry_id:
+			event_data = entry.get("event_data", {})
+			break
+
+	if event_data.is_empty():
+		return
+
+	var event_id_template: String = event_data.get("id", "")
+	var category: String = event_data.get("category", "")
+
+	# Publicity event IDs that should drive application surges
+	const PUBLICITY_EVENT_IDS: Array = [
+		"viral_post",
+		"influencer_shoutout",
+		"group_collab",
+		"qa_session",
+		"expert_join",
+		"undercover_reporter",
+		"competitor_group",
+		"offline_meetup"
+	]
+
+	var is_publicity_event: bool = event_id_template in PUBLICITY_EVENT_IDS
+	# Growth events with positive first choice (index 0) also trigger surge
+	var is_positive_growth: bool = (category == "growth" and choice_index == 0)
+
+	if is_publicity_event or is_positive_growth:
+		# Trigger a visible surge in join applications
+		ModerationManager.trigger_publicity_surge()
 
 func _refresh_feed_from_pending() -> void:
 	var pending: Array[Dictionary] = EventManager.get_pending_events()
@@ -784,7 +832,12 @@ func _refresh_roster() -> void:
 		lbl.offset_bottom = -2.0
 		lbl.add_theme_font_size_override("font_size", 12)
 		var prefix: String = "● " if member_id == selected_roster_member_id else "  "
-		lbl.text = prefix + member.get("username", "群友")
+		# Show observer badge for read-only newcomers (VAL-MOD-008)
+		var observer_suffix: String = ""
+		if ModerationManager.is_observer(member_id):
+			var days_left: int = ModerationManager.get_observer_remaining_days(member_id)
+			observer_suffix = " 👁[" + str(days_left) + "d]"
+		lbl.text = prefix + member.get("username", "群友") + observer_suffix
 		row.add_child(lbl)
 
 		row.custom_minimum_size = Vector2(0, 28)
@@ -879,6 +932,10 @@ func _on_member_left(member: Dictionary) -> void:
 	# If the departing member was the active DM counterpart, close the DM thread.
 	if leaving_id != -1:
 		_close_dm_if_counterpart_left(leaving_id)
+	# Clean up observer state if this observer left via morale departure or
+	# other path not routed through ModerationManager (which cleans up itself).
+	if leaving_id != -1 and ModerationManager.is_observer(leaving_id):
+		ModerationManager._remove_observer_record(leaving_id)
 	# Synchronize aggregate member count from the canonical MemberGenerator roster.
 	# This covers departure paths not routed through ModerationManager (e.g. event
 	# outcomes, morale-triggered departures, or future removal paths).
@@ -985,6 +1042,27 @@ func _on_applicant_auto_admitted(applicant: Dictionary) -> void:
 	_show_notification("🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入")
 	_refresh_join_requests()
 	_update_stats_bar()
+
+func _on_observer_admitted(member: Dictionary) -> void:
+	# Observer-admitted during open registration: show observer status notification.
+	# The member_joined signal already added a feed entry; we add a status note.
+	_push_feed_system(
+		"👁 " + member.get("username", "新成员") + " 以观察者身份加入（" + str(ModerationManager.OBSERVER_DURATION_DAYS) + " 天后可发帖）"
+	)
+	_refresh_roster()
+
+func _on_observer_promoted(member: Dictionary) -> void:
+	# Observer period ended – member is now a full participant.
+	var username: String = member.get("username", "成员")
+	_push_feed_system("🎓 " + username + " 观察期结束，已升为正式成员，可以正常发帖！")
+	_show_notification(username + " 观察期结束，升为正式成员")
+	_refresh_roster()
+
+func _on_publicity_surge(new_request_count: int) -> void:
+	# Publicity/promotion drove a visible increase in join applications.
+	_push_feed_system("📣 宣传效果！新增 " + str(new_request_count) + " 条入群申请")
+	_show_notification("宣传推广：" + str(new_request_count) + " 人申请加入！")
+	_refresh_join_requests()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Rules pane – mutable group rules (VAL-MOD-007)

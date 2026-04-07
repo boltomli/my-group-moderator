@@ -9,6 +9,8 @@ extends Node
 ##   - Open registration window (VAL-MOD-004)
 ##   - Join-request queue + approval (VAL-MOD-005, VAL-MOD-006)
 ##   - Mutable group rules (VAL-MOD-007)
+##   - Observer/read-only admission state (VAL-MOD-008)
+##   - Publicity/promotion-driven application surge (VAL-MOD-009)
 ##
 ## Propagates state changes through:
 ##   - Signals → Game.gd wires these to feed/roster/stats/notifications
@@ -24,6 +26,9 @@ signal registration_closed
 signal join_request_received(applicant: Dictionary)
 signal join_request_approved(applicant: Dictionary)
 signal applicant_auto_admitted(applicant: Dictionary)
+signal observer_admitted(member: Dictionary)
+signal observer_promoted(member: Dictionary)
+signal publicity_surge(new_request_count: int)
 signal moderation_action_logged(text: String)
 signal rules_changed
 
@@ -50,6 +55,23 @@ var _request_id_counter: int = 0
 # admitted_request_ids: set of request_ids that have been approved, so stale
 # approval paths cannot admit the same applicant twice.
 var admitted_request_ids: Dictionary = {}
+
+# ── Observer/read-only members (VAL-MOD-008) ──────────────────────────────────
+# Newcomers admitted via open-registration direct-admit path enter as observers:
+# they are in the active roster but cannot create normal posting activity.
+# Each entry: { member_id, username, admitted_day, promote_day }
+# promote_day: the first logical day on which the observer becomes a full poster.
+var observer_members: Array[Dictionary] = []
+const OBSERVER_DURATION_DAYS: int = 2  # days of observation before full membership
+
+# ── Publicity/promotion-driven application surge (VAL-MOD-009) ───────────────
+# When a publicity or promotion event fires, it adds a surge of pending join
+# requests rather than (or in addition to) direct admits.
+# surge_pending_count: tracks how many requests arrived from the latest surge,
+# for reporting/UI purposes. Resets on each new surge.
+var surge_pending_count: int = 0
+const PUBLICITY_SURGE_MIN: int = 3   # min new requests added by a surge
+const PUBLICITY_SURGE_MAX: int = 7   # max new requests added by a surge
 
 func _ready() -> void:
 	# Initialize default rules if none exist yet (fresh session).
@@ -83,6 +105,8 @@ func apply_temp_ban(member_id: int, duration_days: int) -> bool:
 
 	# Remove from active roster immediately
 	MemberGenerator.remove_member(member_id)
+	# Remove observer record if this member was in observer state
+	_remove_observer_record(member_id)
 	# Sync aggregate count
 	GameState.member_count = MemberGenerator.get_member_count()
 	GameState.stats_changed.emit()
@@ -146,6 +170,8 @@ func kick_member(member_id: int) -> bool:
 		return false
 
 	MemberGenerator.remove_member(member_id)
+	# Remove observer record if this member was in observer state
+	_remove_observer_record(member_id)
 	GameState.member_count = MemberGenerator.get_member_count()
 	GameState.stats_changed.emit()
 
@@ -251,15 +277,28 @@ func add_join_request() -> Dictionary:
 		GameState.member_count = MemberGenerator.get_member_count()
 		GameState.stats_changed.emit()
 
+		# ── Observer admission: newcomer enters as observer/read-only ─────────
+		# They are in the roster but cannot immediately create posting activity.
+		# They will be promoted to full member after OBSERVER_DURATION_DAYS days.
+		var promote_day: int = GameState.current_day + OBSERVER_DURATION_DAYS
+		observer_members.append({
+			"member_id": applicant.get("id", -1),
+			"username": applicant.get("username", "新人"),
+			"admitted_day": GameState.current_day,
+			"promote_day": promote_day
+		})
+
 		applicant_auto_admitted.emit(applicant)
+		observer_admitted.emit(applicant)
 		moderation_action_logged.emit(
-			"🚀 开放注册：" + applicant.get("username", "申请人") + " 已自动加入"
+			"👁 开放注册：" + applicant.get("username", "申请人") + " 已加入（观察期 " + str(OBSERVER_DURATION_DAYS) + " 天，第 " + str(promote_day) + " 天后可发帖）"
 		)
 		return {
 			"request_id": request_id,
 			"applicant": applicant,
 			"request_day": GameState.current_day,
-			"auto_admitted": true
+			"auto_admitted": true,
+			"observer": true
 		}
 
 	# ── Closed-registration path: queue for manual approval ──────────────────
@@ -401,6 +440,80 @@ func get_rules() -> Array[Dictionary]:
 	return result
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Observer/read-only admission (VAL-MOD-008)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Returns true if the given member_id is currently in observer/read-only state.
+## Observers are in the active roster but cannot create normal posting activity.
+func is_observer(member_id: int) -> bool:
+	for obs in observer_members:
+		if obs["member_id"] == member_id:
+			return true
+	return false
+
+## Returns remaining observer days for a member, or -1 if not an observer.
+func get_observer_remaining_days(member_id: int) -> int:
+	for obs in observer_members:
+		if obs["member_id"] == member_id:
+			return max(0, obs["promote_day"] - GameState.current_day)
+	return -1
+
+## Called on day advance to promote observers whose observation period has ended.
+func check_observer_promotions() -> void:
+	var promoted: Array[Dictionary] = []
+	for obs in observer_members:
+		if obs["promote_day"] <= GameState.current_day:
+			promoted.append(obs)
+
+	for obs in promoted:
+		observer_members.erase(obs)
+		var member: Dictionary = MemberGenerator.get_member(obs["member_id"])
+		observer_promoted.emit(member if not member.is_empty() else obs)
+		moderation_action_logged.emit(
+			"🎓 " + obs.get("username", "成员") + " 观察期结束，已升为正式成员"
+		)
+
+## Remove observer record if a member leaves (ban/kick/departure).
+## Called internally to keep observer list consistent with roster.
+func _remove_observer_record(member_id: int) -> void:
+	for i in range(observer_members.size()):
+		if observer_members[i]["member_id"] == member_id:
+			observer_members.remove_at(i)
+			return
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Publicity/promotion-driven application surge (VAL-MOD-009)
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Trigger a publicity surge: adds PUBLICITY_SURGE_MIN..PUBLICITY_SURGE_MAX
+## new pending join requests, simulating visible inflow from a promotion event.
+## The surge requests go into the regular join_requests queue for manual approval
+## (the surge path keeps registration_open semantics separate from direct admits).
+## Returns the count of new requests added.
+func trigger_publicity_surge() -> int:
+	var count: int = randi_range(PUBLICITY_SURGE_MIN, PUBLICITY_SURGE_MAX)
+	surge_pending_count = count
+	for _i in range(count):
+		_request_id_counter += 1
+		var request_id: String = "req_" + str(_request_id_counter)
+		var applicant: Dictionary = MemberGenerator.generate_member()
+		var request: Dictionary = {
+			"request_id": request_id,
+			"applicant": applicant,
+			"request_day": GameState.current_day,
+			"auto_admitted": false,
+			"surge_origin": true   # marks this as publicity-surge origin
+		}
+		join_requests.append(request)
+		join_request_received.emit(applicant)
+
+	moderation_action_logged.emit(
+		"📣 宣传推广效果显现：新增 " + str(count) + " 条入群申请！"
+	)
+	publicity_surge.emit(count)
+	return count
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Day-advance hooks (called by Game.gd after GameState.day_advanced)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -408,6 +521,7 @@ func get_rules() -> Array[Dictionary]:
 func on_day_advanced() -> void:
 	check_ban_expirations()
 	check_registration_expiry()
+	check_observer_promotions()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Persistence
@@ -419,6 +533,10 @@ func get_save_data() -> Dictionary:
 	var rules_list: Array = []
 	for r in group_rules:
 		rules_list.append({ "rule_id": r["rule_id"], "text": r["text"] })
+	# Serialize observer_members
+	var observers_list: Array = []
+	for obs in observer_members:
+		observers_list.append(obs.duplicate())
 	return {
 		"active_bans": active_bans.duplicate(true),
 		"kick_log": kick_log.duplicate(true),
@@ -428,7 +546,9 @@ func get_save_data() -> Dictionary:
 		"request_id_counter": _request_id_counter,
 		"admitted_request_ids": admitted_list,
 		"group_rules": rules_list,
-		"rule_id_counter": _rule_id_counter
+		"rule_id_counter": _rule_id_counter,
+		"observer_members": observers_list,
+		"surge_pending_count": surge_pending_count
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -466,6 +586,19 @@ func load_save_data(data: Dictionary) -> void:
 				"text": r.get("text", "")
 			})
 
+	# Restore observer/read-only state (safe default: empty list for legacy saves).
+	observer_members.clear()
+	for obs in data.get("observer_members", []):
+		observer_members.append({
+			"member_id": obs.get("member_id", -1),
+			"username": obs.get("username", ""),
+			"admitted_day": obs.get("admitted_day", 0),
+			"promote_day": obs.get("promote_day", 0)
+		})
+
+	# Restore publicity surge tracking (safe default: 0).
+	surge_pending_count = data.get("surge_pending_count", 0)
+
 func reset() -> void:
 	active_bans.clear()
 	kick_log.clear()
@@ -477,3 +610,6 @@ func reset() -> void:
 	# Reset rules to defaults on fresh session start.
 	_rule_id_counter = 0
 	_init_default_rules()
+	# Reset observer state
+	observer_members.clear()
+	surge_pending_count = 0
