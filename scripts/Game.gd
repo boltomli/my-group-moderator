@@ -43,6 +43,15 @@ extends Control
 @onready var btn_appoint_admin: Button = $MainSplit/RightColumn/ParticipantPane/ModerationButtons/BtnAppointAdmin
 @onready var registration_status: Label = $MainSplit/RightColumn/ParticipantPane/RegistrationStatus
 @onready var join_requests_list: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/JoinRequestsScroll/JoinRequestsList
+@onready var admin_list_label: Label = $MainSplit/RightColumn/ParticipantPane/AdminListLabel
+@onready var admin_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/AdminListScroll
+@onready var admin_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/AdminListScroll/AdminList
+@onready var ban_list_label: Label = $MainSplit/RightColumn/ParticipantPane/BanListLabel
+@onready var ban_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/BanListScroll
+@onready var ban_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/BanListScroll/BanList
+@onready var observer_list_label: Label = $MainSplit/RightColumn/ParticipantPane/ObserverListLabel
+@onready var observer_list_scroll: ScrollContainer = $MainSplit/RightColumn/ParticipantPane/ObserverListScroll
+@onready var observer_list_container: VBoxContainer = $MainSplit/RightColumn/ParticipantPane/ObserverListScroll/ObserverList
 @onready var admin_log: VBoxContainer = $MainSplit/RightColumn/AdminPane/AdminContent/AdminLogScroll/AdminLog
 @onready var dm_counterpart_label: Label = $MainSplit/RightColumn/AdminPane/AdminContent/DMCounterpartLabel
 @onready var dm_input: LineEdit = $MainSplit/RightColumn/AdminPane/AdminContent/DMInputRow/DMInput
@@ -386,6 +395,23 @@ func _resolve_event_avatar_seed(event_data: Dictionary) -> int:
 	var member: Dictionary = _resolve_event_speaker_member(event_data)
 	return member.get("avatar_seed", 0)
 
+# Replace {member1} and {member2} placeholders in dialogue text with actual member names.
+func _replace_member_placeholders(text: String, event_data: Dictionary) -> String:
+	var result: String = text
+	if "{member1}" in result and event_data.has("member1_id"):
+		var m1_id_val = event_data["member1_id"]
+		if m1_id_val != null:
+			var m1: Dictionary = MemberGenerator.get_member(int(m1_id_val))
+			if not m1.is_empty():
+				result = result.replace("{member1}", m1.get("username", "群友"))
+	if "{member2}" in result and event_data.has("member2_id"):
+		var m2_id_val = event_data["member2_id"]
+		if m2_id_val != null:
+			var m2: Dictionary = MemberGenerator.get_member(int(m2_id_val))
+			if not m2.is_empty():
+				result = result.replace("{member2}", m2.get("username", "群友"))
+	return result
+
 # Get dialogue text for an event from ContentProvider.
 # Falls back to a compact in-world snippet if ContentProvider has no data.
 func _get_bubble_text(event_data: Dictionary) -> String:
@@ -537,7 +563,7 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 	for i in range(turns.size()):
 		var turn: Dictionary = turns[i]
 		var speaker_role: String = turn.get("speaker_role", "member1")
-		var text: String = turn.get("text", "")
+		var text: String = _replace_member_placeholders(turn.get("text", ""), event_data)
 		var is_last_turn: bool = (i == turns.size() - 1)
 
 		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data, bystander_cache)
@@ -622,7 +648,7 @@ func _push_single_turn_event(event_data: Dictionary, turns: Array) -> String:
 	var speaker_role: String = "member1"
 	if turns.size() > 0:
 		var first_turn: Dictionary = turns[0]
-		bubble_text = first_turn.get("text", "")
+		bubble_text = _replace_member_placeholders(first_turn.get("text", ""), event_data)
 		speaker_role = first_turn.get("speaker_role", "member1")
 	# If ContentProvider returned no text (missing dialogue entry), leave empty —
 	# the entry still renders as a bubble so the player can make a choice.
@@ -1404,6 +1430,88 @@ func _refresh_roster() -> void:
 	_update_roster_selected_label()
 	# Update moderation button visibility.
 	_update_moderation_buttons()
+	# Refresh the three supplementary lists.
+	_refresh_admin_list()
+	_refresh_ban_list()
+	_refresh_observer_list()
+
+
+## Refresh the admin list section in the right pane.
+func _refresh_admin_list() -> void:
+	if admin_list_container == null:
+		return
+	for child in admin_list_container.get_children():
+		child.queue_free()
+
+	var admins: Array[Dictionary] = ModerationManager.admin_members
+	var has_admins: bool = not admins.is_empty()
+	if admin_list_label != null:
+		admin_list_label.visible = has_admins
+	if admin_list_scroll != null:
+		admin_list_scroll.visible = has_admins
+
+	for entry in admins:
+		var member_id: int = entry.get("member_id", -1)
+		var member: Dictionary = MemberGenerator.get_member(member_id)
+		var username: String = member.get("username", "管理员") if not member.is_empty() else "管理员"
+		var lbl: Label = Label.new()
+		lbl.text = "🛡 " + username
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.7, 0.85, 1.0, 1.0)
+		admin_list_container.add_child(lbl)
+
+## Refresh the ban list section in the right pane.
+func _refresh_ban_list() -> void:
+	if ban_list_container == null:
+		return
+	for child in ban_list_container.get_children():
+		child.queue_free()
+
+	var bans: Array[Dictionary] = ModerationManager.active_bans
+	var has_bans: bool = not bans.is_empty()
+	if ban_list_label != null:
+		ban_list_label.visible = has_bans
+	if ban_list_scroll != null:
+		ban_list_scroll.visible = has_bans
+
+	for ban in bans:
+		var member_id: int = ban.get("member_id", -1)
+		var member_data: Dictionary = ban.get("member_data", {})
+		var username: String = member_data.get("username", "成员")
+		var is_permanent: bool = ban.get("permanent", false)
+		var lbl: Label = Label.new()
+		if is_permanent:
+			lbl.text = "🔇 " + username + " (永久)"
+		else:
+			var remaining: int = ModerationManager.get_ban_remaining_days(member_id)
+			lbl.text = "🔇 " + username + " (剩余 " + str(remaining) + " 天)"
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.9, 0.6, 0.6, 1.0)
+		ban_list_container.add_child(lbl)
+
+## Refresh the observer/newcomer list section in the right pane.
+func _refresh_observer_list() -> void:
+	if observer_list_container == null:
+		return
+	for child in observer_list_container.get_children():
+		child.queue_free()
+
+	var observers: Array[Dictionary] = ModerationManager.observer_members
+	var has_observers: bool = not observers.is_empty()
+	if observer_list_label != null:
+		observer_list_label.visible = has_observers
+	if observer_list_scroll != null:
+		observer_list_scroll.visible = has_observers
+
+	for obs in observers:
+		var member_id: int = obs.get("member_id", -1)
+		var username: String = obs.get("username", "新人")
+		var remaining: int = ModerationManager.get_observer_remaining_days(member_id)
+		var lbl: Label = Label.new()
+		lbl.text = "👁 " + username + " (观察中, 剩余 " + str(remaining) + " 天)"
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.6, 0.75, 0.85, 1.0)
+		observer_list_container.add_child(lbl)
 
 
 func _on_roster_row_selected(member_id: int) -> void:

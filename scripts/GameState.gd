@@ -34,8 +34,8 @@ var dialogue_speed: String = "fast"
 # Seconds of real time per logical day at each mode.
 const PACING_INTERVALS: Dictionary = {
 	"pause":  0.0,   # halted
-	"normal": 8.0,   # one day every 8 s
-	"fast":   3.0    # one day every 3 s
+	"normal": 25.0,  # one day every 25 s
+	"fast":   10.0   # one day every 10 s
 }
 
 # Accumulated real-time seconds since last day tick.
