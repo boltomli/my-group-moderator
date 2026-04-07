@@ -12,7 +12,7 @@ extends Node
 ##               and trigger real management effects (M2).
 ##   XM-SAV-001: A complete save with all M1+M2+M3 state loads correctly and all systems resume.
 
-const TEST_SLOT: int = 97  # dedicated slot to avoid disturbing real saves
+const TEST_SLOT: int = 98  # dedicated slot to avoid disturbing real saves
 
 var _all_failures: Array[String] = []
 
@@ -587,7 +587,7 @@ func _test_xm_int_003_admin_npc_feed_and_effect() -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _test_xm_sav_001_full_save_round_trip() -> void:
-	# ── Phase 1: Set up full state across all milestones ──────────────────
+	# ── Phase 1: Set up full M1+M2+M3 state via real production APIs ──────
 	GameState.initialize_new_game()
 	MemberGenerator.initialize_group(20)
 	ModerationManager.reset()
@@ -598,46 +598,46 @@ func _test_xm_sav_001_full_save_round_trip() -> void:
 		_all_failures.append("XM-SAV-001: Need at least 5 members")
 		return
 
-	# M1: Set dialogue speed (key M1 state)
-	GameState.dialogue_speed = "fast"
+	# M1: Set dialogue speed via real production API
+	GameState.set_dialogue_speed("fast")
 	print("  M1 state: dialogue_speed=" + GameState.dialogue_speed)
 
-	# M2: Apply global mute
+	# M2: Apply global mute via real production API
 	ModerationManager.apply_global_mute(2)
 	var mute_active_before: bool = ModerationManager.is_global_mute_active()
 	var mute_expire_before: int = ModerationManager.global_mute_expire_day
 	print("  M2 state: global_mute=" + str(mute_active_before) + " expire_day=" + str(mute_expire_before))
 
-	# M2: Apply a temp ban
+	# M2: Apply a temp ban via real production API
 	var ban_target: Dictionary = members[0]
 	var ban_target_id: int = ban_target.get("id", -1)
 	ModerationManager.apply_temp_ban(ban_target_id, 5)
 	print("  M2 state: temp ban applied on member_id=" + str(ban_target_id))
 
-	# M2: Add a rule
+	# M2: Add a rule via real production API
 	ModerationManager.add_rule("集成存档测试群规")
 	var rules_before_save: int = ModerationManager.get_rules().size()
 	print("  M2 state: rules count=" + str(rules_before_save))
 
-	# M3: Create a vote
+	# M3: Create a vote via real production API
 	var vote: Dictionary = VoteManager.create_vote("集成存档测试投票", ["赞成", "反对", "弃权"], {})
 	var vote_id_before: String = vote.get("vote_id", "")
 	var active_votes_before: int = VoteManager.active_votes.size()
 	print("  M3 state: active votes=" + str(active_votes_before) + " vote_id=" + vote_id_before)
 
-	# M3: Appoint an admin (use a different member than the temp-banned one)
+	# M3: Appoint an admin via real production API (use a different member than the temp-banned one)
 	var admin_candidate: Dictionary = members[1]
 	var admin_id: int = admin_candidate.get("id", -1)
 	ModerationManager.appoint_admin(admin_id)
 	var admin_count_before: int = ModerationManager.admin_members.size()
 	print("  M3 state: admin count=" + str(admin_count_before))
 
-	# M3: Pin a message
+	# M3: Pin a message via real production API
 	ModerationManager.pin_message("feed_xm_sav_test_001", "群主", "集成存档测试置顶消息")
 	var pins_before_save: int = ModerationManager.get_pinned_messages().size()
 	print("  M3 state: pinned messages=" + str(pins_before_save))
 
-	# M3: Apply a permanent ban (on a different member)
+	# M3: Apply a permanent ban via real production API (on a different member)
 	var perm_ban_id: int = -1
 	if members.size() > 2:
 		var perm_ban_target: Dictionary = members[2]
@@ -645,13 +645,12 @@ func _test_xm_sav_001_full_save_round_trip() -> void:
 		ModerationManager.apply_permanent_ban(perm_ban_id)
 		print("  M3 state: permanent ban on member_id=" + str(perm_ban_id))
 
-	# ── Phase 2: Save ──────────────────────────────────────────────────────
-	var save_data: Dictionary = _build_full_save_data()
-	var saved: bool = _write_save_json(save_data)
+	# ── Phase 2: Save via real SaveManager.save_game() path ───────────────
+	var saved: bool = SaveManager.save_game(TEST_SLOT)
 	if not saved:
-		_all_failures.append("XM-SAV-001: Failed to write save file to slot " + str(TEST_SLOT))
+		_all_failures.append("XM-SAV-001: SaveManager.save_game() returned false for slot " + str(TEST_SLOT))
 		return
-	print("  Save written to slot " + str(TEST_SLOT))
+	print("  Save written to slot " + str(TEST_SLOT) + " via SaveManager.save_game()")
 
 	# ── Phase 3: Reset all state (simulate fresh session) ─────────────────
 	GameState.initialize_new_game()
@@ -659,12 +658,14 @@ func _test_xm_sav_001_full_save_round_trip() -> void:
 	ModerationManager.reset()
 	VoteManager.reset()
 
-	# ── Phase 4: Load and verify ───────────────────────────────────────────
+	# ── Phase 4: Load via real SaveManager.load_game() path and verify ────
 	var loaded: bool = SaveManager.load_game(TEST_SLOT)
 	if not loaded:
-		_all_failures.append("XM-SAV-001: SaveManager.load_game() returned false")
+		_all_failures.append("XM-SAV-001: SaveManager.load_game() returned false for slot " + str(TEST_SLOT))
 		return
-	print("  Save loaded successfully from slot " + str(TEST_SLOT))
+	print("  Save loaded successfully from slot " + str(TEST_SLOT) + " via SaveManager.load_game()")
+
+	# ── Phase 5: Assert all M1+M2+M3 state is correctly restored ──────────
 
 	# Verify M1: dialogue speed restored
 	var dialogue_speed_after: String = GameState.dialogue_speed
@@ -761,32 +762,6 @@ func _test_xm_sav_001_full_save_round_trip() -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
-
-func _build_full_save_data() -> Dictionary:
-	return {
-		"version": "1.5.0",
-		"timestamp": Time.get_datetime_string_from_system(),
-		"slot": TEST_SLOT,
-		"game_state": GameState.get_save_data(),
-		"members": MemberGenerator.get_members_data(),
-		"achievements": [],
-		"event_state": EventManager.get_save_data(),
-		"moderation_state": ModerationManager.get_save_data(),
-		"vote_state": VoteManager.get_save_data(),
-		"shell_state": {
-			"dialogue_speed": GameState.dialogue_speed,
-			"dialogue_progress": null
-		}
-	}
-
-func _write_save_json(data: Dictionary) -> bool:
-	var save_path: String = SaveManager.get_save_path(TEST_SLOT)
-	var save_file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
-	if save_file == null:
-		return false
-	save_file.store_string(JSON.stringify(data, "\t"))
-	save_file.close()
-	return true
 
 func _read_save_json() -> Dictionary:
 	var save_path: String = SaveManager.get_save_path(TEST_SLOT)
