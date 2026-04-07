@@ -41,9 +41,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -200.0
-offset_top = -150.0
+offset_top = -200.0
 offset_right = 200.0
-offset_bottom = 100.0
+offset_bottom = 150.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 20
@@ -68,6 +68,34 @@ text = "全屏"
 [node name="FullscreenCheck" type="CheckButton" parent="SettingsContainer"]
 layout_mode = 2
 
+[node name="DialogueSpeedLabel" type="Label" parent="SettingsContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "对话速度"
+
+[node name="DialogueSpeedRow" type="HBoxContainer" parent="SettingsContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SpeedInstant" type="Button" parent="SettingsContainer/DialogueSpeedRow"]
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "即时"
+
+[node name="SpeedFast" type="Button" parent="SettingsContainer/DialogueSpeedRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+theme_override_font_sizes/font_size = 14
+text = "快速"
+
+[node name="SpeedSlow" type="Button" parent="SettingsContainer/DialogueSpeedRow"]
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "慢速(打字)"
+
 [node name="BackBtn" type="Button" parent="."]
 layout_mode = 1
 anchors_preset = 7
@@ -86,4 +114,7 @@ text = "返回"
 
 [connection signal="value_changed" from="SettingsContainer/VolumeSlider" to="." method="_on_volume_changed"]
 [connection signal="toggled" from="SettingsContainer/FullscreenCheck" to="." method="_on_fullscreen_toggled"]
+[connection signal="pressed" from="SettingsContainer/DialogueSpeedRow/SpeedInstant" to="." method="_on_speed_instant_pressed"]
+[connection signal="pressed" from="SettingsContainer/DialogueSpeedRow/SpeedFast" to="." method="_on_speed_fast_pressed"]
+[connection signal="pressed" from="SettingsContainer/DialogueSpeedRow/SpeedSlow" to="." method="_on_speed_slow_pressed"]
 [connection signal="pressed" from="BackBtn" to="." method="_on_back_pressed"]

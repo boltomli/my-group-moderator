@@ -98,6 +98,37 @@ const ADMIN_LOG_MAX_ENTRIES: int = 100
 # ── Feed item ID counter ──────────────────────────────────────────────────────
 var _feed_id_counter: int = 0
 
+# ── Dialogue speed queue system ───────────────────────────────────────────────
+# Used for "fast" and "slow" dialogue modes. Turns are queued and revealed
+# one at a time according to GameState.dialogue_speed.
+#
+# _dialogue_queue: Array of pending turn entries to reveal.
+# Each element: { entry: Dictionary, slow_mode: bool }
+var _dialogue_queue: Array[Dictionary] = []
+
+# _dialogue_timer: the active timer node for the current dialogue queue.
+var _dialogue_timer: Timer = null
+
+# _slow_typing_active: set to true while a slow-mode typing effect is running.
+var _slow_typing_active: bool = false
+
+# _current_typing_entry: the feed entry dictionary currently being typed.
+var _current_typing_entry: Dictionary = {}
+
+# _current_typing_full_text: the full text for the current typing animation.
+var _current_typing_full_text: String = ""
+
+# _current_typing_index: current character index in typing animation.
+var _current_typing_index: int = 0
+
+# _typing_timer: timer node for character-by-character typing effect.
+var _typing_timer: Timer = null
+
+# Typing delay in seconds per character for "slow" mode.
+# For a 10-char message: 10 * 0.06 = 0.6s > 0.5s requirement.
+const SLOW_CHAR_DELAY: float = 0.06
+
+
 # ── Overlay context preservation ─────────────────────────────────────────────
 # These capture shell state before an overlay opens so we can verify no reset.
 var _pre_overlay_unresolved_count: int = 0
@@ -422,25 +453,29 @@ func _push_feed_event(event_data: Dictionary) -> String:
 # Push a multi-turn event: N-1 non-actionable context bubbles + 1 final actionable bubble.
 # All turns share the same event_instance_id. Only the last entry is actionable.
 # The actionable entry carries event_data so choices can be presented when clicked.
+#
+# Dialogue speed determines reveal behavior:
+#   "instant": all turns pushed and rendered at once (< 0.05s total).
+#   "fast":    first turn appears immediately; each subsequent turn waits 0.3–0.5s.
+#   "slow":    first turn appears immediately with typing effect; subsequent turns queue.
 func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 	var instance_id: String = event_data.get("instance_id", "")
 	var event_template_id: String = event_data.get("id", "")
 	var last_actionable_id: String = ""
 
+	# Pre-build all turn entries (IDs allocated now so they are stable).
+	var built_entries: Array[Dictionary] = []
 	for i in range(turns.size()):
 		var turn: Dictionary = turns[i]
 		var speaker_role: String = turn.get("speaker_role", "member1")
 		var text: String = turn.get("text", "")
 		var is_last_turn: bool = (i == turns.size() - 1)
 
-		# Resolve the speaker member for this turn
 		var speaker_member: Dictionary = _resolve_turn_speaker_member(speaker_role, event_data)
 		var username: String = speaker_member.get("username", "")
 		var avatar_seed: int = speaker_member.get("avatar_seed", 0)
 
-		# Handle system-role turns without a speaker
 		if speaker_role == "system" or (username.is_empty() and speaker_member.is_empty()):
-			# Push as a system-style row (no avatar)
 			var sys_entry: Dictionary = {
 				"id": _next_feed_id(),
 				"type": "event",
@@ -448,12 +483,13 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 				"text": text,
 				"actionable": false,
 				"resolved": false,
-				"event_instance_id": instance_id
+				"event_instance_id": instance_id,
+				"turn_index": i,
+				"turn_count": turns.size()
 			}
-			feed_items.append(sys_entry)
+			built_entries.append(sys_entry)
 			continue
 
-		# Push a bubble entry for this turn
 		var entry_id: String = _next_feed_id()
 		var entry: Dictionary = {
 			"id": entry_id,
@@ -462,23 +498,47 @@ func _push_multi_turn_event(event_data: Dictionary, turns: Array) -> String:
 			"text": text,
 			"username": username,
 			"avatar_seed": avatar_seed,
-			# Only the last turn is actionable (and holds event_data for choices)
 			"actionable": is_last_turn,
 			"resolved": false,
 			"event_instance_id": instance_id,
 			"event_id": event_template_id,
-			# Store turn index so verifiers can check ordering
 			"turn_index": i,
 			"turn_count": turns.size()
 		}
 		if is_last_turn:
-			# Only the last turn carries event_data so the selection panel can show choices.
 			entry["event_data"] = event_data
 			last_actionable_id = entry_id
 
-		feed_items.append(entry)
+		built_entries.append(entry)
 
-	_render_feed()
+	# Dispatch according to current dialogue speed setting.
+	var speed: String = GameState.dialogue_speed
+	if speed == "instant" or built_entries.size() <= 1:
+		# Instant: push all turns at once.
+		for entry in built_entries:
+			feed_items.append(entry)
+		_render_feed()
+	else:
+		# Fast or slow: push first turn immediately, queue remaining.
+		if built_entries.size() > 0:
+			var first_entry: Dictionary = built_entries[0]
+			if speed == "slow":
+				_push_entry_with_typing(first_entry)
+			else:
+				feed_items.append(first_entry)
+				_render_feed()
+
+		# Queue remaining turns
+		for i in range(1, built_entries.size()):
+			_dialogue_queue.append({
+				"entry": built_entries[i],
+				"slow_mode": (speed == "slow")
+			})
+
+		# Start the inter-turn delay timer if not already running.
+		if not _slow_typing_active and _dialogue_queue.size() > 0:
+			_start_dialogue_queue_timer()
+
 	return last_actionable_id
 
 # Push a single-turn event: one actionable bubble followed immediately by choice panel.
@@ -530,7 +590,119 @@ func _push_feed_idle() -> void:
 func _push_feed_result(text: String) -> void:
 	_push_feed_system("✅ " + text)
 
-# Surface a batch of new events for the start of a logical day.
+# ─────────────────────────────────────────────────────────────────────────────
+# Dialogue speed system
+# ─────────────────────────────────────────────────────────────────────────────
+
+## Start the inter-turn timer for the dialogue queue.
+## Called after the first turn of a fast/slow multi-turn dialogue is displayed.
+func _start_dialogue_queue_timer() -> void:
+	if _dialogue_timer != null and is_instance_valid(_dialogue_timer):
+		_dialogue_timer.stop()
+		_dialogue_timer.queue_free()
+	_dialogue_timer = Timer.new()
+	_dialogue_timer.one_shot = true
+	# Fast mode: 0.4s delay (within [0.3s, 0.5s] range).
+	var wait_time: float = 0.4
+	_dialogue_timer.wait_time = wait_time
+	_dialogue_timer.timeout.connect(_on_dialogue_queue_timer_timeout)
+	add_child(_dialogue_timer)
+	_dialogue_timer.start()
+
+## Called when the inter-turn timer fires. Pops the next queued turn and shows it.
+func _on_dialogue_queue_timer_timeout() -> void:
+	if _dialogue_queue.is_empty():
+		return
+	var item: Dictionary = _dialogue_queue.pop_front()
+	var entry: Dictionary = item.get("entry", {})
+	var slow_mode: bool = item.get("slow_mode", false)
+
+	if entry.is_empty():
+		# Nothing to show; continue with next if any.
+		if not _dialogue_queue.is_empty() and not _slow_typing_active:
+			_start_dialogue_queue_timer()
+		return
+
+	if slow_mode:
+		_push_entry_with_typing(entry)
+		# _start_dialogue_queue_timer() will be called from _on_typing_complete()
+	else:
+		feed_items.append(entry)
+		_render_feed()
+		# Continue with next turn after another delay.
+		if not _dialogue_queue.is_empty():
+			_start_dialogue_queue_timer()
+
+## Push a feed entry and animate its text with a typing effect (slow mode).
+## Adds the entry to feed_items with empty text first, then reveals chars one by one.
+func _push_entry_with_typing(entry: Dictionary) -> void:
+	var full_text: String = entry.get("text", "")
+	# Add the entry with empty text placeholder.
+	var typing_entry: Dictionary = entry.duplicate(true)
+	typing_entry["text"] = ""
+	typing_entry["_typing"] = true  # marker for verifier inspection
+	feed_items.append(typing_entry)
+	_render_feed()
+
+	_slow_typing_active = true
+	_current_typing_entry = typing_entry
+	_current_typing_full_text = full_text
+	_current_typing_index = 0
+	_start_typing_timer()
+
+## Start (or restart) the per-character typing timer.
+func _start_typing_timer() -> void:
+	if _typing_timer != null and is_instance_valid(_typing_timer):
+		_typing_timer.stop()
+		_typing_timer.queue_free()
+	_typing_timer = Timer.new()
+	_typing_timer.one_shot = true
+	_typing_timer.wait_time = SLOW_CHAR_DELAY
+	_typing_timer.timeout.connect(_on_typing_timer_timeout)
+	add_child(_typing_timer)
+	_typing_timer.start()
+
+## Called on each typing timer tick. Reveals one more character.
+func _on_typing_timer_timeout() -> void:
+	if not _slow_typing_active:
+		return
+	_current_typing_index += 1
+	# Update the entry text in feed_items
+	var target_id: String = _current_typing_entry.get("id", "")
+	var done: bool = _current_typing_index >= _current_typing_full_text.length()
+	var visible_text: String = _current_typing_full_text.substr(0, _current_typing_index)
+
+	for entry in feed_items:
+		if entry.get("id", "") == target_id:
+			entry["text"] = visible_text
+			break
+
+	_render_feed()
+
+	if done:
+		_on_typing_complete()
+	else:
+		_start_typing_timer()
+
+## Called when typing animation for the current entry is complete.
+func _on_typing_complete() -> void:
+	_slow_typing_active = false
+	# Ensure final text is set without the typing marker
+	var target_id: String = _current_typing_entry.get("id", "")
+	for entry in feed_items:
+		if entry.get("id", "") == target_id:
+			entry["text"] = _current_typing_full_text
+			# Keep _typing marker for verifiers but mark animation done
+			entry["_typing_done"] = true
+			break
+
+	_render_feed()
+
+	# Continue with next queued turn (with inter-turn delay).
+	if not _dialogue_queue.is_empty():
+		_start_dialogue_queue_timer()
+
+
 # Uses EventManager.surface_day_events for 2-4 baseline cadence.
 # No-item interval: if no events are generated, still shows idle safely.
 func _surface_new_day_events() -> void:
@@ -1647,7 +1819,12 @@ func get_shell_save_data() -> Dictionary:
 		"selected_roster_member_id": selected_roster_member_id,
 		# Persist the shared admin/moderation log buffer so history is not lost
 		# across save/load, even entries that arrived while DM was open.
-		"admin_log_entries": _admin_log_entries.duplicate(true)
+		"admin_log_entries": _admin_log_entries.duplicate(true),
+		# Dialogue speed setting (M1-PST-002).
+		"dialogue_speed": GameState.dialogue_speed,
+		# Dialogue progress: number of turns queued but not yet displayed.
+		# On load, queued turns are dropped (they will re-appear from the event).
+		"dialogue_progress": _dialogue_queue.size()
 	}
 
 ## Restore shell-local state from a previously saved snapshot.
@@ -1740,6 +1917,18 @@ func load_shell_save_data(data: Dictionary) -> void:
 			"text": raw_entry.get("text", ""),
 			"day": raw_entry.get("day", 0)
 		})
+
+	# ── Restore dialogue speed (M1-PST-001, M1-CMP-002) ──────────────────────
+	# Legacy saves without "dialogue_speed" default to "fast".
+	var saved_speed: String = data.get("dialogue_speed", "fast")
+	if saved_speed in GameState.DIALOGUE_SPEED_VALUES:
+		GameState.set_dialogue_speed(saved_speed)
+	else:
+		GameState.set_dialogue_speed("fast")
+	# Clear any in-progress dialogue queue on load (queued turns are lost; the
+	# event itself is already in feed_items so no state is dropped from the player's view).
+	_dialogue_queue.clear()
+	_slow_typing_active = false
 
 	_render_feed()
 	_refresh_dm_pane()

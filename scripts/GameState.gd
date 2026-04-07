@@ -5,6 +5,7 @@ signal day_advanced(new_day: int)
 signal game_over(reason: String)
 signal golden_era_achieved
 signal pacing_changed(mode: String)  # "pause" | "normal" | "fast"
+signal dialogue_speed_changed(speed: String)  # "instant" | "fast" | "slow"
 
 var member_count: int = 50
 var morale: int = 60
@@ -22,6 +23,13 @@ var is_game_active: bool = false
 # ── Pacing / auto-progression state ──────────────────────────────────────────
 # pacing_mode: "pause" | "normal" | "fast"
 var pacing_mode: String = "normal"
+
+# ── Dialogue speed setting ────────────────────────────────────────────────────
+# dialogue_speed: "instant" | "fast" | "slow"
+# instant: all turns appear simultaneously with < 0.05s total delay
+# fast: 0.3-0.5s delay between turns
+# slow: typing effect (char-by-char), ≥10-char messages take > 0.5s
+var dialogue_speed: String = "fast"
 
 # Seconds of real time per logical day at each mode.
 const PACING_INTERVALS: Dictionary = {
@@ -54,6 +62,7 @@ func initialize_new_game() -> void:
 	member_days = 0
 	is_game_active = true
 	pacing_mode = "normal"
+	dialogue_speed = "fast"
 	_pacing_accumulator = 0.0
 	_items_surfaced_today = 0
 	_day_decay_applied = false
@@ -77,6 +86,16 @@ func set_pacing_mode(mode: String) -> void:
 	pacing_mode = mode
 	_pacing_accumulator = 0.0
 	pacing_changed.emit(mode)
+
+# ── Dialogue speed controls ───────────────────────────────────────────────────
+
+const DIALOGUE_SPEED_VALUES: Array = ["instant", "fast", "slow"]
+
+func set_dialogue_speed(speed: String) -> void:
+	if speed not in DIALOGUE_SPEED_VALUES:
+		return
+	dialogue_speed = speed
+	dialogue_speed_changed.emit(speed)
 
 func get_pacing_interval() -> float:
 	return PACING_INTERVALS.get(pacing_mode, 8.0)
@@ -176,6 +195,7 @@ func get_save_data() -> Dictionary:
 		"group_level": group_level,
 		"member_days": member_days,
 		"pacing_mode": pacing_mode,
+		"dialogue_speed": dialogue_speed,
 		"items_surfaced_today": _items_surfaced_today,
 		"day_decay_applied": _day_decay_applied
 	}
@@ -189,6 +209,7 @@ func load_save_data(data: Dictionary) -> void:
 	group_level = data.get("group_level", 1)
 	member_days = data.get("member_days", 0)
 	pacing_mode = data.get("pacing_mode", "normal")
+	dialogue_speed = data.get("dialogue_speed", "fast")
 	_items_surfaced_today = data.get("items_surfaced_today", 0)
 	_day_decay_applied = data.get("day_decay_applied", false)
 	_pacing_accumulator = 0.0  # reset real-time accumulator on load
