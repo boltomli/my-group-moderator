@@ -68,6 +68,7 @@
 
 ## 功能特性
 
+- 内置 4 首 BGM（主菜单 / 经营 / 通关 / 失败结局）与 6 个音效，设置页可分别调节主音量、音乐音量与音效音量。
 - 群聊式主界面：左侧群聊流（闲聊 / 事件对话气泡 / 可处理事件 / 处理结果 / 当日摘要），右侧分页管理面板，顶栏四项指标实时显示与变化闪烁。
 - 55 个数据驱动事件、166 个选项，涵盖 moderation / drama / growth 三大类型；54 条群聊对话。
 - 成员程序化生成，6 种性格（助人型、潜水员、争议制造者等）。
@@ -133,6 +134,7 @@ Steam 相关功能（成就、云存档）在没有配置 GodotSteam 时会静�
 
 ```
 my-group-moderator/
+├── default_bus_layout.tres # 音频总线（Master / Music / SFX）
 ├── scripts/          # GDScript 逻辑（Autoload + 场景脚本）
 │   ├── Game.gd       # 游戏主界面与流程编排（UI 由代码构建）
 │   ├── GameState.gd  # 指标、天数、节奏、评级与结局状态
@@ -143,7 +145,8 @@ my-group-moderator/
 │   ├── events/       # 事件库 JSON（可直接编辑扩展内容）
 │   └── dialogues/    # 事件群聊对话 JSON
 ├── resources/
-│   ├── audio/        # 音效 WAV / BGM OGG
+│   ├── theme.tres    # 全局 UI 主题（深色配色与控件样式）
+│   ├── audio/        # BGM（OGG）与音效（WAV），含 CREDITS.md 生成记录
 │   ├── fonts/        # 中文字体（需手动放置，已 gitignore）
 │   ├── images/       # Steam 商店图片（SVG 设计稿）
 │   └── trading_cards/# Steam 交易卡（SVG 设计稿）
@@ -164,7 +167,7 @@ my-group-moderator/
 
 - 如何安装 Godot
 - 如何添加中文字体
-- 如何生成 BGM（WAV 转 OGG）
+- 如何替换或重新生成 BGM / 音效（含 ACE Music 用法）
 - 如何配置 Steam 集成
 - 如何导出 Windows 可执行文件
 - 常见报错 FAQ
@@ -183,12 +186,14 @@ my-group-moderator/
 
 ---
 
-## 关于占位资源
+## 关于资源
 
 | 资源类型 | 状态 | 说明 |
 |---------|------|------|
-| 音效 WAV | 可用占位 | PowerShell 生成的正弦波音效 |
-| BGM OGG | 需转换 | 见 `新手开发指南.md` 第 5 节 |
-| Steam 图片 | SVG 设计稿 | 需转 PNG 后上传 Steamworks |
-| 交易卡 | SVG 设计稿 | 需转 PNG 后上传 Steamworks |
-| 中文字体 | 需手动下载 | 见上方字体说明 |
+| 背景音乐 OGG | 已内置 | 4 首（主菜单 / 经营 / 通关 / 失败结局），由本地 ACE Music V1 Flash 生成，提示词与种子见 `resources/audio/CREDITS.md` |
+| 音效 WAV | 已内置 | 6 个（点击 / 通知 / 成就 / 正面 / 负面 / 错误），同上 |
+| Steam 图片 | SVG 设计稿 | 新配色矢量稿（文案已转矢量路径），需转 PNG 后上传 Steamworks |
+| 交易卡 | SVG 设计稿 | 5 张 200×200 矢量稿（文案已转矢量路径），需转 PNG 后上传 Steamworks |
+| 中文字体 | 需手动下载 | 见上方字体说明（已 gitignore） |
+
+替换自备音频的方法见 `新手开发指南.md` 第 5 节。

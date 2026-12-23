@@ -9,6 +9,7 @@ func _ready() -> void:
 	var reason: String = GameState.last_ending
 	if reason == "":
 		reason = "Group Disbanded"
+	AudioManager.play_bgm("win" if reason == "Victory" else "lose", 0.6)
 	_apply_ending(reason)
 	_populate_stats()
 
@@ -47,7 +48,9 @@ func _populate_stats() -> void:
 	stats_label.text = "\n".join(lines)
 
 func _on_restart_pressed() -> void:
+	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/NewGame.tscn")
 
 func _on_main_menu_pressed() -> void:
+	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")

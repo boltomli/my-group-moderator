@@ -1,5 +1,21 @@
 # 更新记录
 
+## v0.2.1 — 2026-12-23
+
+### 音频
+- 使用本地 ACE Music V1 Flash 生成 4 首 BGM（主菜单 / 经营日常 / 通关 / 失败结局）与 6 个音效（点击 / 通知 / 成就 / 正面 / 负面 / 错误），移除占位 `bgm_main_PLACEHOLDER.wav` 与 `generate_placeholder_audio.py`。
+- 重写 `AudioManager`：新增 Music / SFX 音频总线（`default_bus_layout.tres`）、BGM 双声道交叉淡入淡出、8 声道 SFX 池与流缓存、三路音量（主 / 音乐 / 音效）并持久化到 `user://audio_settings.cfg`；修正旧版 `set_loop` 对 OGG 无效导致 BGM 不循环的问题。
+- 修复 AudioManager 与设置页未被任何场景调用的问题：各场景 BGM 与主要交互音效（事件结果、放任、日推进、周报、成就、入群申请、规则/置顶、私聊、菜单与分页按钮等）已全部接入。
+- 设置界面新增音乐音量、音效音量滑杆并同步当前音量。
+
+### 资源
+- 重写 `resources/theme.tres` 为与游戏界面一致的深色主题（Label / Button / LineEdit / Panel / ScrollBar / HSlider / ProgressBar / PopupMenu / Tooltip / Separator），并在 `project.godot` 中正式启用。
+- 重绘 `icon.svg`、`resources/images/steam_capsule.svg`、`steam_library_capsule.svg` 与 5 张交易卡（去除 emoji 文本依赖，统一新配色）。
+- 主菜单、读档、周报场景配色统一到新主题；新增 `resources/audio/CREDITS.md` 记录生成提示词与种子。
+
+### 文档
+- 更新 `README.md`、`docs/ARCHITECTURE.md`、`新手开发指南.md` 的音频与资源章节。
+
 ## v0.2.0 — 2026-12-23
 
 ### 引擎与工程

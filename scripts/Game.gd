@@ -161,6 +161,7 @@ var _pace_group: ButtonGroup = null
 
 func _ready() -> void:
 	randomize()
+	AudioManager.play_bgm("day")
 	_build_ui()
 	_connect_signals()
 	_day_start_stats = _stats_snapshot()
@@ -810,6 +811,17 @@ func _deltas_text(deltas: Dictionary) -> String:
 		return "属性无变化"
 	return "，".join(parts)
 
+func _play_outcome_sfx(deltas: Dictionary) -> void:
+	var score: int = 0
+	for stat in deltas:
+		score += int(deltas[stat])
+	if score > 0:
+		AudioManager.play_sfx("positive")
+	elif score < 0:
+		AudioManager.play_sfx("negative")
+	else:
+		AudioManager.play_sfx("notification", -6.0)
+
 func _update_top_bar() -> void:
 	if group_label == null:
 		return
@@ -878,6 +890,7 @@ func _on_pacing_changed(mode: String) -> void:
 		_show_toast("自动推进已开启：每 " + str(int(interval)) + " 秒过一天，未处理事件会按「放任」结算", C_AMBER)
 
 func _on_pace_pressed(mode: String) -> void:
+	AudioManager.play_sfx("click")
 	GameState.set_pacing_mode(mode)
 
 func _update_pacing_widgets() -> void:
@@ -971,6 +984,7 @@ func _open_modal(title: String, body: String, buttons: Array, width: float = 580
 		brow.add_child(btn)
 
 func _handle_modal_button(cb: Callable) -> void:
+	AudioManager.play_sfx("click")
 	_close_modal()
 	if cb.is_valid():
 		cb.call()
@@ -1019,16 +1033,19 @@ func _show_menu_modal() -> void:
 	], 560.0)
 
 func _on_menu_save_pressed() -> void:
+	AudioManager.play_sfx("click")
 	_close_modal()
 	_save_game()
 	_show_toast("已保存当前进度", C_GREEN)
 
 func _on_menu_main_menu_pressed() -> void:
+	AudioManager.play_sfx("click")
 	_close_modal()
 	_save_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 func _on_menu_quit_pressed() -> void:
+	AudioManager.play_sfx("click")
 	_save_game()
 	get_tree().quit()
 
@@ -1496,6 +1513,7 @@ func _resolve_event(iid: String, choice_index: int) -> void:
 " + _deltas_text(deltas)
 	})
 	_flash_deltas(deltas)
+	_play_outcome_sfx(deltas)
 	_show_toast("已处理「" + title + "」  " + _deltas_text(deltas), C_ACCENT)
 	_update_top_bar()
 	_render_feed()
@@ -1535,6 +1553,7 @@ func _ignore_event(iid: String, silent: bool = false) -> void:
 	})
 	_flash_deltas(deltas)
 	if not silent:
+		AudioManager.play_sfx("negative")
 		_show_toast("放任「" + title + "」  " + _deltas_text(deltas), C_AMBER)
 	_update_top_bar()
 	_render_feed()
@@ -1659,6 +1678,7 @@ func _on_inbox_updated() -> void:
 func _on_next_day_pressed() -> void:
 	if _ending_triggered or _advancing or not GameState.is_game_active:
 		return
+	AudioManager.play_sfx("click")
 	var pending_count: int = EventManager.get_pending_events().size()
 	if pending_count > 0:
 		_show_confirm("结束今天？", "还有 " + str(pending_count) + " 件事没有处理。\n现在结束今天，它们将按「放任」结算（每件 -4 对应指标）。", "结束并进入明天", _do_advance_day)
@@ -1714,6 +1734,8 @@ func _on_day_advanced(new_day: int) -> void:
 	_save_game()
 	if new_day % 7 == 0:
 		_show_weekly_summary()
+	else:
+		AudioManager.play_sfx("notification")
 
 func _append_day_summary(ended_day: int) -> void:
 	var lines: Array[String] = []
@@ -1762,6 +1784,7 @@ func _on_delayed_consequence(outcome: Dictionary) -> void:
 		return
 	var sign_str: String = "+" if amount >= 0 else ""
 	_push_system("后续影响显现：" + str(STAT_NAMES.get(stat, stat)) + " " + sign_str + str(amount))
+	AudioManager.play_sfx("positive" if amount >= 0 else "negative", -4.0)
 	_show_toast("后续影响：" + str(STAT_NAMES.get(stat, stat)) + " " + sign_str + str(amount), C_AMBER if amount < 0 else C_GREEN)
 	_update_top_bar()
 	_render_feed()
@@ -1772,6 +1795,7 @@ func _on_game_over(reason: String) -> void:
 	_ending_triggered = true
 	_close_modal()
 	_update_top_bar()
+	AudioManager.play_sfx("negative")
 	_show_toast("群组解散了……", C_RED)
 	await get_tree().create_timer(1.3).timeout
 	if is_inside_tree():
@@ -1783,6 +1807,7 @@ func _on_victory(_grade: String) -> void:
 	_ending_triggered = true
 	_close_modal()
 	_update_top_bar()
+	AudioManager.play_sfx("achievement")
 	_show_toast("经营满 " + str(GameState.DAYS_TO_WIN) + " 天！正在结算评级…", C_AMBER)
 	await get_tree().create_timer(1.3).timeout
 	if is_inside_tree():
@@ -1790,6 +1815,7 @@ func _on_victory(_grade: String) -> void:
 
 func _on_golden_era() -> void:
 	SteamManager.unlock_achievement("GOLDEN_ERA")
+	AudioManager.play_sfx("achievement")
 	_show_toast("黄金时代！群组达到了巅峰！", C_AMBER)
 	_push_system("群组进入黄金时代！")
 	_render_feed()
@@ -1800,6 +1826,7 @@ func _on_golden_era() -> void:
 # ═════════════════════════════════════════════════════════════════════════════
 
 func _set_tab(tab: String) -> void:
+	AudioManager.play_sfx("click")
 	_active_tab = tab
 	_sync_tab_buttons()
 	_rebuild_tab_content(true)
@@ -2011,6 +2038,7 @@ func _on_member_show_more() -> void:
 	_refresh_member_sections()
 
 func _on_invite_pressed() -> void:
+	AudioManager.play_sfx("click")
 	ModerationManager.invite_newcomer()
 	_refresh_member_sections()
 
@@ -2068,6 +2096,7 @@ func _build_member_row(m: Dictionary) -> Button:
 	return btn
 
 func _on_member_selected(member_id: int) -> void:
+	AudioManager.play_sfx("click")
 	selected_roster_member_id = member_id
 	_refresh_member_sections()
 
@@ -2143,6 +2172,7 @@ func _ask_moderation(title: String, body: String, ok_text: String, on_ok: Callab
 	_show_confirm(title, body, ok_text, on_ok)
 
 func _on_admin_toggle_pressed(member_id: int) -> void:
+	AudioManager.play_sfx("click")
 	if ModerationManager.is_admin(member_id):
 		ModerationManager.revoke_admin(member_id)
 	else:
@@ -2157,6 +2187,7 @@ func _encourage_member(member_id: int) -> void:
 	if m.is_empty():
 		return
 	_encouraged_today[str(member_id)] = true
+	AudioManager.play_sfx("positive", -4.0)
 	var uname: String = str(m.get("username", "群友"))
 	var before: Dictionary = _stats_snapshot()
 	GameState.modify_stat("morale", 1)
@@ -2226,6 +2257,7 @@ func _build_requests_tab() -> void:
 			tab_content.add_child(_label("· " + str(o.get("username", "新人")) + "    还有 " + str(max(0, remaining)) + " 天转为正式成员", 12, C_MUTED))
 
 func _on_open_registration_pressed() -> void:
+	AudioManager.play_sfx("click")
 	if not ModerationManager.registration_open:
 		ModerationManager.open_registration()
 	_refresh_tabs()
@@ -2259,10 +2291,12 @@ func _build_request_card(req: Dictionary) -> PanelContainer:
 	return card
 
 func _on_request_approve_pressed(req_id: String) -> void:
+	AudioManager.play_sfx("positive", -4.0)
 	ModerationManager.approve_join_request(req_id)
 	_refresh_tabs()
 
 func _on_request_reject_pressed(req_id: String) -> void:
+	AudioManager.play_sfx("click")
 	ModerationManager.reject_join_request(req_id)
 	_refresh_tabs()
 
@@ -2352,11 +2386,13 @@ func _on_rule_edit_toggled(rid: String) -> void:
 func _on_rule_save_pressed(rid: String, input: LineEdit) -> void:
 	var t: String = input.text.strip_edges()
 	_editing_rule_id = ""
+	AudioManager.play_sfx("positive" if t != "" else "error", -4.0)
 	if t != "":
 		ModerationManager.edit_rule(rid, t)
 	_refresh_tabs()
 
 func _on_rule_delete_pressed(rid: String) -> void:
+	AudioManager.play_sfx("click")
 	ModerationManager.remove_rule(rid)
 	_editing_rule_id = ""
 	_refresh_tabs()
@@ -2364,7 +2400,9 @@ func _on_rule_delete_pressed(rid: String) -> void:
 func _on_rule_add_pressed(input: LineEdit) -> void:
 	var t: String = input.text.strip_edges()
 	if t == "":
+		AudioManager.play_sfx("error", -6.0)
 		return
+	AudioManager.play_sfx("positive", -4.0)
 	ModerationManager.add_rule(t)
 	input.text = ""
 	_refresh_tabs()
@@ -2372,7 +2410,9 @@ func _on_rule_add_pressed(input: LineEdit) -> void:
 func _on_pin_add_pressed(input: LineEdit) -> void:
 	var t: String = input.text.strip_edges()
 	if t == "":
+		AudioManager.play_sfx("error", -6.0)
 		return
+	AudioManager.play_sfx("positive", -4.0)
 	ModerationManager.pin_message("custom_pin_" + str(Time.get_ticks_usec()), "群主", t)
 	input.text = ""
 	_push_feed({"kind": "system", "text": "群主置顶了公告：" + t})
@@ -2380,6 +2420,7 @@ func _on_pin_add_pressed(input: LineEdit) -> void:
 	_refresh_tabs()
 
 func _on_pin_remove_pressed(pid: String) -> void:
+	AudioManager.play_sfx("click")
 	ModerationManager.unpin_message(pid)
 	_refresh_tabs()
 
@@ -2415,6 +2456,7 @@ func _on_override_pressed(entry: Dictionary) -> void:
 	if action_type == "":
 		return
 	var ok: bool = ModerationManager.override_admin_action(action_type, target_id, admin_name, entry_id)
+	AudioManager.play_sfx("positive" if ok else "error", -4.0)
 	if ok:
 		for e in _admin_log_entries:
 			if str(e.get("ovr_entry_id", "")) == entry_id and bool(e.get("admin_origin", false)):
@@ -2432,6 +2474,7 @@ func _open_dm(member_id: int) -> void:
 	var m: Dictionary = MemberGenerator.get_member(member_id)
 	if m.is_empty():
 		return
+	AudioManager.play_sfx("click")
 	dm_active_member_id = member_id
 	if not dm_threads.has(str(member_id)):
 		dm_threads[str(member_id)] = []
@@ -2440,6 +2483,7 @@ func _open_dm(member_id: int) -> void:
 	_rebuild_tab_content(true)
 
 func _close_dm() -> void:
+	AudioManager.play_sfx("click")
 	dm_active_member_id = -1
 	_active_tab = "members"
 	_sync_tab_buttons()
@@ -2531,6 +2575,7 @@ func _on_dm_send() -> void:
 	if member.is_empty():
 		return
 	var uname: String = str(member.get("username", "群友"))
+	AudioManager.play_sfx("click", -6.0)
 	_append_dm_message(dm_active_member_id, "群主", msg)
 	_append_dm_message(dm_active_member_id, uname, _pick_dm_reply(str(member.get("personality", "helpful"))))
 	_push_admin_log("私聊 " + uname + "：" + msg)
@@ -2614,6 +2659,7 @@ func _on_member_left(member: Dictionary) -> void:
 	_sync_tab_buttons()
 
 func _on_member_banned(member: Dictionary, duration_days: int) -> void:
+	AudioManager.play_sfx("negative", -4.0)
 	var mid: int = int(member.get("id", -1))
 	if mid == selected_roster_member_id:
 		selected_roster_member_id = -1
@@ -2626,6 +2672,7 @@ func _on_member_banned(member: Dictionary, duration_days: int) -> void:
 	_refresh_after_moderation()
 
 func _on_member_permanently_banned(member: Dictionary) -> void:
+	AudioManager.play_sfx("negative", -4.0)
 	var mid: int = int(member.get("id", -1))
 	if mid == selected_roster_member_id:
 		selected_roster_member_id = -1
@@ -2650,6 +2697,7 @@ func _on_member_kicked(member: Dictionary) -> void:
 		if _active_tab == "dm":
 			_active_tab = "members"
 	_push_system(str(member.get("username", "成员")) + " 被移出了群组")
+	AudioManager.play_sfx("negative", -4.0)
 	_show_toast(str(member.get("username", "成员")) + " 被移出了群组", C_AMBER)
 	_refresh_after_moderation()
 
@@ -2659,26 +2707,31 @@ func _refresh_after_moderation() -> void:
 	_refresh_tabs()
 
 func _on_registration_opened(duration_days: int) -> void:
+	AudioManager.play_sfx("positive", -4.0)
 	_push_system("开放注册开启，将持续 " + str(duration_days) + " 天")
 	_show_toast("开放注册已开启（" + str(duration_days) + " 天）", C_GREEN)
 	_refresh_after_moderation()
 
 func _on_registration_closed() -> void:
+	AudioManager.play_sfx("click")
 	_push_system("开放注册已结束")
 	_show_toast("开放注册已结束", C_MUTED)
 	_refresh_after_moderation()
 
 func _on_join_request_received(applicant: Dictionary) -> void:
+	AudioManager.play_sfx("notification", -3.0)
 	_show_toast("新的入群申请：" + str(applicant.get("username", "申请人")), C_ACCENT_HI)
 	_sync_tab_buttons()
 	if _active_tab == "requests":
 		_refresh_tabs()
 
 func _on_join_request_approved(applicant: Dictionary) -> void:
+	AudioManager.play_sfx("positive", -4.0)
 	_show_toast("已同意 " + str(applicant.get("username", "申请人")) + " 加入", C_GREEN)
 	_sync_tab_buttons()
 
 func _on_applicant_auto_admitted(applicant: Dictionary) -> void:
+	AudioManager.play_sfx("notification", -8.0)
 	_show_toast("开放注册：" + str(applicant.get("username", "申请人")) + " 自动加入（观察期 2 天）", C_ACCENT_HI)
 
 func _on_observer_admitted(member: Dictionary) -> void:
@@ -2686,11 +2739,13 @@ func _on_observer_admitted(member: Dictionary) -> void:
 	_render_feed()
 
 func _on_observer_promoted(member: Dictionary) -> void:
+	AudioManager.play_sfx("positive", -4.0)
 	_push_system(str(member.get("username", "成员")) + " 观察期结束，成为了正式成员")
 	_show_toast(str(member.get("username", "成员")) + " 观察期结束，转为正式成员", C_GREEN)
 	_render_feed()
 
 func _on_publicity_surge(new_request_count: int) -> void:
+	AudioManager.play_sfx("notification", -3.0)
 	_push_system("宣传见效！新增 " + str(new_request_count) + " 条入群申请")
 	_show_toast("宣传见效：新增 " + str(new_request_count) + " 条入群申请", C_AMBER)
 	_render_feed()
@@ -2699,11 +2754,13 @@ func _on_publicity_surge(new_request_count: int) -> void:
 		_refresh_tabs()
 
 func _on_global_mute_started(duration_days: int) -> void:
+	AudioManager.play_sfx("negative", -4.0)
 	_push_system("全员禁言开始，持续 " + str(duration_days) + " 天")
 	_show_toast("全员禁言中：群聊暂时安静下来", C_AMBER)
 	_render_feed()
 
 func _on_global_mute_ended() -> void:
+	AudioManager.play_sfx("positive", -4.0)
 	_push_system("全员禁言已解除，群聊恢复了热闹")
 	_show_toast("全员禁言已解除", C_GREEN)
 	_render_feed()
@@ -2713,6 +2770,7 @@ func _on_rules_changed() -> void:
 		_refresh_tabs()
 
 func _on_vote_created(vote: Dictionary) -> void:
+	AudioManager.play_sfx("notification", -4.0)
 	_push_system("发起群投票：" + str(vote.get("topic", "群内投票")))
 	_render_feed()
 

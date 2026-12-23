@@ -1,16 +1,9 @@
-[gd_scene load_steps=4 format=3 uid="uid://e9y3l4m6n8o7w"]
+[gd_scene load_steps=3 format=3 uid="uid://e9y3l4m6n8o7w"]
 
 [ext_resource type="Script" path="res://scripts/LoadGame.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0.1, 0.12, 0.16, 1.0)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slot"]
-bg_color = Color(0.2, 0.22, 0.28, 0.95)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+bg_color = Color(0.059, 0.071, 0.098, 1.0)
 
 [node name="LoadGame" type="Control"]
 layout_mode = 3
@@ -34,11 +27,13 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 80.0
+offset_top = 64.0
+offset_bottom = 124.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 34
 text = "继续游戏"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="SlotsContainer" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -48,29 +43,29 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -200.0
-offset_top = -150.0
+offset_top = -140.0
 offset_right = 200.0
-offset_bottom = 150.0
+offset_bottom = 140.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 16
 
 [node name="Slot1" type="Button" parent="SlotsContainer"]
+custom_minimum_size = Vector2(400, 54)
 layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_slot")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "存档 1"
 
 [node name="Slot2" type="Button" parent="SlotsContainer"]
+custom_minimum_size = Vector2(400, 54)
 layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_slot")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "存档 2"
 
 [node name="Slot3" type="Button" parent="SlotsContainer"]
+custom_minimum_size = Vector2(400, 54)
 layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_slot")
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "存档 3"
 
 [node name="BackBtn" type="Button" parent="."]
@@ -81,12 +76,12 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -80.0
-offset_top = -100.0
+offset_top = -98.0
 offset_right = 80.0
-offset_bottom = -50.0
+offset_bottom = -48.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 17
 text = "返回"
 
 [connection signal="pressed" from="SlotsContainer/Slot1" to="." method="_on_slot_1_pressed"]
