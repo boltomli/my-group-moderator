@@ -8,31 +8,32 @@ extends Control
 @onready var verdict: Label = $SummaryPanel/Verdict
 
 signal continued
-signal dismissed  # alias emitted alongside continued so Game.gd can connect to dismissed
+signal dismissed
 
 func _ready() -> void:
 	_populate_summary()
 
 func _populate_summary() -> void:
-	day_label.text = "第 " + str(GameState.current_day) + " 天"
+	var week: int = int(max(1, GameState.current_day) / 7)
+	day_label.text = "第 " + str(GameState.current_day) + " 天 · 第 " + str(week) + " 周小结（目标 " + str(GameState.DAYS_TO_WIN) + " 天）"
 	member_value.text = str(GameState.member_count)
 	morale_value.text = str(GameState.morale)
 	reputation_value.text = str(GameState.reputation)
 	activity_value.text = str(GameState.activity)
-	verdict.text = "本周管理评语：" + _get_verdict()
+	verdict.text = "本周评语：" + _get_verdict()
 
 func _get_verdict() -> String:
 	var score: int = GameState.morale + GameState.reputation + GameState.activity
 	if score >= 240:
-		return "✨ 卓越！群组欣欣向荣"
+		return "卓越！群组欣欣向荣"
 	elif score >= 180:
-		return "👍 优秀，继续保持"
+		return "优秀，继续保持"
 	elif score >= 120:
-		return "📊 表现稳健"
+		return "表现稳健"
 	elif score >= 60:
-		return "⚠ 需要改善，注意士气"
+		return "需要改善，注意士气"
 	else:
-		return "🚨 危机！群组处于崩溃边缘"
+		return "危机！群组处于崩溃边缘"
 
 func _on_continue_pressed() -> void:
 	continued.emit()

@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://mod_roster_sync_v01"]
-
-[ext_resource type="Script" path="res://scripts/ModerationRosterSyncVerifier.gd" id="1_script"]
-
-[node name="ModerationRosterSyncVerifier" type="Node"]
-script = ExtResource("1_script")

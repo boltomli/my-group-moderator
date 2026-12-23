@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://legacy_ach_save_verifier_01"]
-
-[ext_resource type="Script" path="res://scripts/LegacyAchievementSaveVerifier.gd" id="1_script"]
-
-[node name="LegacyAchievementSaveVerifier" type="Node"]
-script = ExtResource("1_script")

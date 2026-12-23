@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://bubble_verifier_001"]
-
-[ext_resource type="Script" path="res://scripts/BubbleVerifier.gd" id="1_bubble"]
-
-[node name="BubbleVerifier" type="Node"]
-script = ExtResource("1_bubble")

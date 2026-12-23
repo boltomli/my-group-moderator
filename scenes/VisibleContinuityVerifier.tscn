@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://visible_continuity_verifier_001"]
-
-[ext_resource type="Script" path="res://scripts/VisibleContinuityVerifier.gd" id="1_vc_verifier"]
-
-[node name="VisibleContinuityVerifier" type="Node"]
-script = ExtResource("1_vc_verifier")

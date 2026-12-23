@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://content_provider_verifier_001"]
-
-[ext_resource type="Script" path="res://scripts/ContentProviderVerifier.gd" id="1_cpv"]
-
-[node name="ContentProviderVerifier" type="Node"]
-script = ExtResource("1_cpv")

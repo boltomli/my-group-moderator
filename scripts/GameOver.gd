@@ -5,39 +5,46 @@ extends Control
 @onready var stats_label: Label = $StatsLabel
 @onready var icon_label: Label = $Icon
 
-const ENDINGS: Dictionary = {
-	"Group Disbanded": {
-		"icon": "💀",
-		"title": "群组解散",
-		"reason": "由于士气归零，群员纷纷离去……"
-	},
-	"Group Empty": {
-		"icon": "🏚",
-		"title": "人去楼空",
-		"reason": "成员全部离开，群组名存实亡"
-	}
-}
-
 func _ready() -> void:
-	_apply_ending(GameState.get_save_data().get("last_ending", "Group Disbanded"))
-	_populate_stats()
-
-func setup(reason: String) -> void:
+	var reason: String = GameState.last_ending
+	if reason == "":
+		reason = "Group Disbanded"
 	_apply_ending(reason)
 	_populate_stats()
 
 func _apply_ending(reason: String) -> void:
-	var ending: Dictionary = ENDINGS.get(reason, ENDINGS["Group Disbanded"])
-	icon_label.text = ending["icon"]
-	title_label.text = ending["title"]
-	reason_label.text = ending["reason"]
+	if reason == "Victory":
+		var grade: String = GameState.last_grade
+		icon_label.text = grade
+		icon_label.add_theme_color_override("font_color", _grade_color(grade))
+		title_label.text = "通关！评级 " + grade + " 级"
+		reason_label.text = GameState.get_grade_comment(grade)
+		return
+	icon_label.text = "×"
+	icon_label.add_theme_color_override("font_color", Color("#ff6b6b"))
+	if reason == "Group Empty":
+		title_label.text = "人去楼空"
+		reason_label.text = "成员全部离开，群组名存实亡。"
+	else:
+		title_label.text = "群组解散"
+		reason_label.text = "士气归零，群员们纷纷退群，群组就此解散……"
+
+func _grade_color(grade: String) -> Color:
+	match grade:
+		"S": return Color("#ffd166")
+		"A": return Color("#3ecf8e")
+		"B": return Color("#4f8cff")
+		"C": return Color("#b58cff")
+	return Color("#ff9a6c")
 
 func _populate_stats() -> void:
-	stats_label.text = (
-		"坚持了 " + str(GameState.current_day) + " 天 | "
-		+ "Lv." + str(GameState.group_level) + " | "
-		+ "成员数 " + str(GameState.member_count)
-	)
+	var shown_day: int = min(GameState.current_day, GameState.DAYS_TO_WIN)
+	var lines: Array[String] = []
+	lines.append("坚持 " + str(shown_day) + " / " + str(GameState.DAYS_TO_WIN) + " 天    群等级 Lv." + str(GameState.group_level))
+	lines.append("成员 " + str(GameState.member_count) + "    士气 " + str(GameState.morale) + "    声望 " + str(GameState.reputation) + "    活跃 " + str(GameState.activity))
+	if GameState.last_ending == "Victory":
+		lines.append("综合评分 " + str(GameState.get_final_score()) + " / 400")
+	stats_label.text = "\n".join(lines)
 
 func _on_restart_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/NewGame.tscn")

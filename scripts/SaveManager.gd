@@ -27,7 +27,7 @@ func save_game(slot: int, game_node = null) -> bool:
 		shell_state = game_node.get_shell_save_data()
 
 	var save_data: Dictionary = {
-		"version": "1.5.0",
+		"version": "2.0.0",
 		"timestamp": Time.get_datetime_string_from_system(),
 		"slot": slot,
 		"game_state": GameState.get_save_data(),
@@ -117,8 +117,14 @@ func load_game(slot: int) -> bool:
 		VoteManager.reset()
 	
 	# Store shell state to be consumed by Game._ready() after scene load.
-	_pending_shell_state = save_data.get("shell_state", {})
-	
+	# Legacy saves (format < 2 or missing) get an empty format-2 marker so the
+	# Game scene rebuilds its feed from day state without replaying the intro modal.
+	var raw_shell = save_data.get("shell_state", {})
+	if raw_shell is Dictionary and int(raw_shell.get("format", 0)) >= 2:
+		_pending_shell_state = raw_shell
+	else:
+		_pending_shell_state = {"format": 2, "feed_items": []}
+
 	current_slot = slot
 	return true
 
@@ -129,6 +135,10 @@ func get_shell_state() -> Dictionary:
 	# Clear after consumption so a subsequent scene entry starts fresh.
 	_pending_shell_state.clear()
 	return state
+
+## Drop any pending shell state (called when starting a brand-new game).
+func clear_pending_shell_state() -> void:
+	_pending_shell_state.clear()
 
 func has_save(slot: int) -> bool:
 	return FileAccess.file_exists(get_save_path(slot))
@@ -160,12 +170,14 @@ func get_save_info(slot: int) -> Dictionary:
 		return {}
 	
 	var save_data: Dictionary = json.data
+	var gs: Dictionary = save_data.get("game_state", {})
 	return {
-		"slot": save_data.get("slot", slot),
-		"timestamp": save_data.get("timestamp", ""),
-		"day": save_data.get("game_state", {}).get("current_day", 0),
-		"member_count": save_data.get("game_state", {}).get("member_count", 0),
-		"group_level": save_data.get("game_state", {}).get("group_level", 1)
+		"slot": int(save_data.get("slot", slot)),
+		"timestamp": str(save_data.get("timestamp", "")),
+		"day": int(gs.get("current_day", 0)),
+		"member_count": int(gs.get("member_count", 0)),
+		"group_level": int(gs.get("group_level", 1)),
+		"group_name": str(gs.get("group_name", "星夜茶馆"))
 	}
 
 func get_all_save_info() -> Array[Dictionary]:

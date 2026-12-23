@@ -464,6 +464,17 @@ func approve_join_request(request_id: String) -> bool:
 	)
 	return true
 
+## Reject and remove a pending join request by request_id.
+## Returns true when a pending request was found and removed.
+func reject_join_request(request_id: String) -> bool:
+	for i in range(join_requests.size()):
+		if join_requests[i]["request_id"] == request_id:
+			var applicant: Dictionary = join_requests[i].get("applicant", {})
+			join_requests.remove_at(i)
+			moderation_action_logged.emit("❌ 已拒绝加入申请：" + applicant.get("username", "申请人"))
+			return true
+	return false
+
 ## Returns true if the given request_id is already admitted (stale path guard).
 func is_request_admitted(request_id: String) -> bool:
 	return request_id in admitted_request_ids

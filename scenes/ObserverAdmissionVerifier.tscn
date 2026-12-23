@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://observer_verifier_001"]
-
-[ext_resource type="Script" path="res://scripts/ObserverAdmissionVerifier.gd" id="1_obs_verifier"]
-
-[node name="ObserverAdmissionVerifier" type="Node"]
-script = ExtResource("1_obs_verifier")
