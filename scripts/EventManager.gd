@@ -13,8 +13,17 @@ var cooldown_days: int = 30
 
 # ── Cadence configuration ─────────────────────────────────────────────────────
 # Target 1-2 new actionable items surfaced per logical day at baseline.
-const MIN_ITEMS_PER_DAY: int = 1
-const MAX_ITEMS_PER_DAY: int = 2
+const MIN_ITEMS_PER_DAY: int = 2
+const MAX_ITEMS_PER_DAY: int = 3
+
+# Neglect penalty: an event left unhandled at day's end costs this many points
+# of the category's key stat.
+const IGNORE_PENALTY_AMOUNT: int = 4
+const IGNORE_PENALTY_BY_CATEGORY: Dictionary = {
+	"moderation": "reputation",
+	"drama": "morale",
+	"growth": "activity"
+}
 
 # How many items we have already surfaced in the current logical day.
 # Owned by GameState._items_surfaced_today; accessed via GameState.
@@ -87,60 +96,104 @@ func trigger_random_event(members: Array) -> Dictionary:
 	if available_events.is_empty():
 		recent_events.clear()
 		available_events = events_pool
-	
 	if available_events.is_empty():
 		return {}
-	
 	var event: Dictionary = available_events[randi() % available_events.size()]
+	return _emit_event_instance(event, members)
+
+func _emit_event_instance(event: Dictionary, members: Array) -> Dictionary:
 	var event_data: Dictionary = _prepare_event(event, members)
-	
 	recent_events.append(event["id"])
-	if recent_events.size() > 10:
+	if recent_events.size() > 12:
 		recent_events.pop_front()
-	
 	pending_events.append(event_data)
 	inbox_updated.emit()
 	event_triggered.emit(event_data)
 	GameState.on_item_surfaced()
 	return event_data
 
-# Surface the 1-2 actionable items for the start of a new logical day.
-# Called from Game.gd when a day advances under auto-progression.
+# Surface 2-3 actionable items at the start of a new logical day, preferring
+# category variety (秩序 / 纠纷 / 发展) so each day feels different.
 func surface_day_events(members: Array) -> int:
 	var target_count: int = randi_range(MIN_ITEMS_PER_DAY, MAX_ITEMS_PER_DAY)
+	var used_categories: Array[String] = []
 	var surfaced: int = 0
 	for _i in range(target_count):
-		var ev: Dictionary = trigger_random_event(members)
-		if not ev.is_empty():
+		var available: Array = events_pool.filter(func(e): return e["id"] not in recent_events and str(e.get("category", "")) not in used_categories)
+		if available.is_empty():
+			available = events_pool.filter(func(e): return e["id"] not in recent_events)
+		if available.is_empty():
+			recent_events.clear()
+			available = events_pool.filter(func(e): return str(e.get("category", "")) not in used_categories)
+		if available.is_empty():
+			available = events_pool
+		if available.is_empty():
+			break
+		var ev: Dictionary = available[randi() % available.size()]
+		var emitted: Dictionary = _emit_event_instance(ev, members)
+		if not emitted.is_empty():
+			used_categories.append(str(ev.get("category", "")))
 			surfaced += 1
 	return surfaced
 
+# Mark a pending event as left unhandled ("放任"). Removes it from the pending
+# queue and returns { event, outcomes, penalty_stat }. Returns {} when not found.
+func ignore_event(event_id: String) -> Dictionary:
+	var event: Dictionary = {}
+	var event_idx: int = -1
+	for i in range(pending_events.size()):
+		if pending_events[i].get("instance_id", "") == event_id:
+			event = pending_events[i]
+			event_idx = i
+			break
+	if event.is_empty():
+		for i in range(pending_events.size()):
+			if pending_events[i].get("id") == event_id:
+				event = pending_events[i]
+				event_idx = i
+				break
+	if event.is_empty():
+		return {}
+	if event_idx >= 0:
+		pending_events.remove_at(event_idx)
+	var category: String = str(event.get("category", "drama"))
+	var penalty_stat: String = str(IGNORE_PENALTY_BY_CATEGORY.get(category, "morale"))
+	var outcomes: Array[Dictionary] = [{"stat": penalty_stat, "amount": -IGNORE_PENALTY_AMOUNT}]
+	inbox_updated.emit()
+	return {"event": event, "outcomes": outcomes, "penalty_stat": penalty_stat}
+
+# Clear per-run runtime state (used when starting a brand-new game).
+func reset() -> void:
+	pending_events.clear()
+	delayed_consequences.clear()
+	recent_events.clear()
+
 func _prepare_event(event: Dictionary, members: Array) -> Dictionary:
 	var prepared: Dictionary = event.duplicate(true)
-	
-	if "{member1}" in prepared["text"] and members.size() >= 1:
-		var m1: Dictionary = members[randi() % members.size()]
-		prepared["text"] = prepared["text"].replace("{member1}", m1.get("username", "群友"))
-		prepared["member1_id"] = m1.get("id", "")
-	
-	if "{member2}" in prepared["text"] and members.size() >= 2:
-		var m2: Dictionary = members[randi() % members.size()]
-		while m2.get("id") == prepared.get("member1_id") and members.size() > 1:
+	var m1: Dictionary = {}
+	var m2: Dictionary = {}
+	if members.size() >= 1:
+		m1 = members[randi() % members.size()]
+	if members.size() >= 2:
+		m2 = members[randi() % members.size()]
+		while m2.get("id") == m1.get("id") and members.size() > 1:
 			m2 = members[randi() % members.size()]
-		prepared["text"] = prepared["text"].replace("{member2}", m2.get("username", "群友"))
-		prepared["member2_id"] = m2.get("id", "")
-	
-	# Assign a stable per-instance identity so repeated occurrences of the same
-	# event template remain separately visible in the feed.  This is distinct from
-	# the template "id" which is shared across all instances of that event type.
-	if not prepared.has("instance_id") or prepared["instance_id"] == "":
-		prepared["instance_id"] = prepared.get("id", "evt") + "_" + str(Time.get_ticks_usec()) + "_" + str(randi())
-	
-	# Attach dialogue data from ContentProvider so consumers can render
-	# chat-bubble sequences without reading JSON directly.
-	var dialogue: Dictionary = ContentProvider.get_dialogue(prepared.get("id", ""))
+	if not m1.is_empty():
+		prepared["member1_id"] = m1.get("id", -1)
+		prepared["member1_name"] = m1.get("username", "群友")
+		prepared["text"] = str(prepared.get("text", "")).replace("{member1}", m1.get("username", "群友"))
+	if not m2.is_empty():
+		prepared["member2_id"] = m2.get("id", -1)
+		prepared["member2_name"] = m2.get("username", "群友")
+		prepared["text"] = str(prepared.get("text", "")).replace("{member2}", m2.get("username", "群友"))
+	# Stable per-instance identity so repeated occurrences of the same template
+	# remain separately addressable.
+	if not prepared.has("instance_id") or str(prepared["instance_id"]) == "":
+		prepared["instance_id"] = str(prepared.get("id", "evt")) + "_d" + str(GameState.current_day) + "_" + str(Time.get_ticks_usec()) + "_" + str(randi() % 100000)
+	# Attach dialogue data from ContentProvider so consumers can render chat
+	# sequences without reading JSON directly.
+	var dialogue: Dictionary = ContentProvider.get_dialogue(str(prepared.get("id", "")))
 	prepared["dialogue"] = dialogue
-	
 	return prepared
 
 ## Returns dialogue data for an event via ContentProvider.

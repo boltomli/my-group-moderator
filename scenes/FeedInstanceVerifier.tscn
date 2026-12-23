@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://feed_instance_verifier_001"]
-
-[ext_resource type="Script" path="res://scripts/FeedInstanceVerifier.gd" id="1_feed_instance"]
-
-[node name="FeedInstanceVerifier" type="Node"]
-script = ExtResource("1_feed_instance")

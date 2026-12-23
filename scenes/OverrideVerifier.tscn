@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://overrideverifier01"]
-
-[ext_resource type="Script" path="res://scripts/OverrideVerifier.gd" id="1_ovr"]
-
-[node name="OverrideVerifier" type="Node"]
-script = ExtResource("1_ovr")

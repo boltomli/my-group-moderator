@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://v1r2y3z4a5b6c"]
-
-[ext_resource type="Script" path="res://scripts/ShellVerifier.gd" id="1_script"]
-
-[node name="ShellVerifier" type="Node"]
-script = ExtResource("1_script")

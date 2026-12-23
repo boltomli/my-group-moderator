@@ -60,7 +60,7 @@ offset_top = 20.0
 offset_right = 500.0
 offset_bottom = 60.0
 theme_override_font_sizes/font_size = 28
-text = "📊 本周小结"
+text = "本周小结"
 horizontal_alignment = 1
 
 [node name="DayLabel" type="Label" parent="SummaryPanel"]
@@ -86,7 +86,7 @@ columns = 2
 [node name="MemberLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "👥 成员数"
+text = "成员数"
 
 [node name="MemberValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
@@ -97,7 +97,7 @@ horizontal_alignment = 2
 [node name="MoraleLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "❤ 士气"
+text = "士气"
 
 [node name="MoraleValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
@@ -108,7 +108,7 @@ horizontal_alignment = 2
 [node name="ReputationLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "⭐ 声望"
+text = "声望"
 
 [node name="ReputationValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
@@ -119,7 +119,7 @@ horizontal_alignment = 2
 [node name="ActivityLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "🔥 活跃度"
+text = "活跃度"
 
 [node name="ActivityValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
@@ -134,7 +134,7 @@ offset_top = 305.0
 offset_right = 480.0
 offset_bottom = 355.0
 theme_override_font_sizes/font_size = 18
-text = "本周管理评语：表现稳健"
+text = "本周评语：表现稳健"
 horizontal_alignment = 1
 
 [node name="ContinueBtn" type="Button" parent="SummaryPanel"]
@@ -152,6 +152,6 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
 theme_override_font_sizes/font_size = 18
-text = "继续加油"
+text = "继续经营"
 
 [connection signal="pressed" from="SummaryPanel/ContinueBtn" to="." method="_on_continue_pressed"]

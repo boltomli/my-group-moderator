@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://growth_stat_verifier_v01"]
-
-[ext_resource type="Script" path="res://scripts/GrowthActionStatVerifier.gd" id="1_script"]
-
-[node name="GrowthActionStatVerifier" type="Node"]
-script = ExtResource("1_script")
