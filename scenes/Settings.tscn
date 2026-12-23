@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/Settings.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
-bg_color = Color(0.1, 0.12, 0.16, 1.0)
+bg_color = Color(0.059, 0.071, 0.098, 1.0)
 
 [node name="Settings" type="Control"]
 layout_mode = 3
@@ -27,11 +27,13 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 50.0
+offset_top = 44.0
+offset_bottom = 100.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 34
 text = "设置"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="SettingsContainer" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -40,29 +42,56 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = -200.0
-offset_right = 200.0
-offset_bottom = 150.0
+offset_left = -220.0
+offset_top = -208.0
+offset_right = 220.0
+offset_bottom = 208.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 12
 
 [node name="VolumeLabel" type="Label" parent="SettingsContainer"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "音量"
+theme_override_font_sizes/font_size = 17
+text = "主音量"
 
 [node name="VolumeSlider" type="HSlider" parent="SettingsContainer"]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 24)
 min_value = 0.0
 max_value = 1.0
-step = 0.1
+step = 0.05
+value = 0.8
+
+[node name="MusicLabel" type="Label" parent="SettingsContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "音乐音量"
+
+[node name="MusicSlider" type="HSlider" parent="SettingsContainer"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 24)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
+value = 0.7
+
+[node name="SfxLabel" type="Label" parent="SettingsContainer"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "音效音量"
+
+[node name="SfxSlider" type="HSlider" parent="SettingsContainer"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 24)
+min_value = 0.0
+max_value = 1.0
+step = 0.05
 value = 0.8
 
 [node name="FullscreenLabel" type="Label" parent="SettingsContainer"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "全屏"
 
 [node name="FullscreenCheck" type="CheckButton" parent="SettingsContainer"]
@@ -70,7 +99,7 @@ layout_mode = 2
 
 [node name="DialogueSpeedLabel" type="Label" parent="SettingsContainer"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "对话速度"
 
 [node name="DialogueSpeedRow" type="HBoxContainer" parent="SettingsContainer"]
@@ -109,10 +138,13 @@ offset_right = 80.0
 offset_bottom = -50.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "返回"
 
 [connection signal="value_changed" from="SettingsContainer/VolumeSlider" to="." method="_on_volume_changed"]
+[connection signal="value_changed" from="SettingsContainer/MusicSlider" to="." method="_on_music_changed"]
+[connection signal="value_changed" from="SettingsContainer/SfxSlider" to="." method="_on_sfx_changed"]
+[connection signal="drag_ended" from="SettingsContainer/SfxSlider" to="." method="_on_sfx_drag_ended"]
 [connection signal="toggled" from="SettingsContainer/FullscreenCheck" to="." method="_on_fullscreen_toggled"]
 [connection signal="pressed" from="SettingsContainer/DialogueSpeedRow/SpeedInstant" to="." method="_on_speed_instant_pressed"]
 [connection signal="pressed" from="SettingsContainer/DialogueSpeedRow/SpeedFast" to="." method="_on_speed_fast_pressed"]

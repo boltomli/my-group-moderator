@@ -42,6 +42,7 @@ window/stretch/mode="canvas_items"
 
 [gui]
 
+theme/custom="res://resources/theme.tres"
 theme/custom_font="uid://c7vb7dxfwbqcf"
 
 [input]

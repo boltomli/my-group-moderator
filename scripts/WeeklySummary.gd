@@ -11,6 +11,7 @@ signal continued
 signal dismissed
 
 func _ready() -> void:
+	AudioManager.play_sfx("notification")
 	_populate_summary()
 
 func _populate_summary() -> void:
@@ -36,6 +37,7 @@ func _get_verdict() -> String:
 		return "危机！群组处于崩溃边缘"
 
 func _on_continue_pressed() -> void:
+	AudioManager.play_sfx("click")
 	continued.emit()
 	dismissed.emit()
 	queue_free()

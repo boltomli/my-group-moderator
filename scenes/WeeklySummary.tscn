@@ -1,23 +1,54 @@
-[gd_scene load_steps=4 format=3 uid="uid://j4d5e6f7g8h9i"]
+[gd_scene load_steps=6 format=3 uid="uid://j4d5e6f7g8h9i"]
 
 [ext_resource type="Script" path="res://scripts/WeeklySummary.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_overlay"]
-bg_color = Color(0.0, 0.0, 0.0, 0.55)
+bg_color = Color(0.02, 0.03, 0.06, 0.74)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.15, 0.18, 0.25, 0.98)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
+bg_color = Color(0.086, 0.106, 0.149, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.169, 0.208, 0.286, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn"]
-bg_color = Color(0.29, 0.45, 0.65, 1.0)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+bg_color = Color(0.31, 0.549, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
+bg_color = Color(0.478, 0.663, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_pressed"]
+bg_color = Color(0.231, 0.431, 0.8, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
 
 [node name="WeeklySummary" type="Control"]
 layout_mode = 3
@@ -45,9 +76,9 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -250.0
+offset_left = -260.0
 offset_top = -220.0
-offset_right = 250.0
+offset_right = 260.0
 offset_bottom = 220.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -56,73 +87,84 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 [node name="Title" type="Label" parent="SummaryPanel"]
 layout_mode = 1
 offset_left = 0.0
-offset_top = 20.0
-offset_right = 500.0
-offset_bottom = 60.0
+offset_top = 22.0
+offset_right = 520.0
+offset_bottom = 62.0
 theme_override_font_sizes/font_size = 28
 text = "本周小结"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="DayLabel" type="Label" parent="SummaryPanel"]
 layout_mode = 1
 offset_left = 0.0
-offset_top = 60.0
-offset_right = 500.0
-offset_bottom = 90.0
-theme_override_font_sizes/font_size = 16
+offset_top = 62.0
+offset_right = 520.0
+offset_bottom = 92.0
+theme_override_colors/font_color = Color(0.549, 0.596, 0.69, 1)
+theme_override_font_sizes/font_size = 15
 text = "第 7 天"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="StatsGrid" type="GridContainer" parent="SummaryPanel"]
 layout_mode = 1
-offset_left = 40.0
-offset_top = 110.0
-offset_right = 460.0
-offset_bottom = 290.0
+offset_left = 50.0
+offset_top = 112.0
+offset_right = 470.0
+offset_bottom = 292.0
 theme_override_constants/h_separation = 20
 theme_override_constants/v_separation = 16
 columns = 2
 
 [node name="MemberLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.765, 0.804, 0.875, 1)
 theme_override_font_sizes/font_size = 18
 text = "成员数"
 
 [node name="MemberValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "50"
 horizontal_alignment = 2
 
 [node name="MoraleLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.765, 0.804, 0.875, 1)
 theme_override_font_sizes/font_size = 18
 text = "士气"
 
 [node name="MoraleValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "60"
 horizontal_alignment = 2
 
 [node name="ReputationLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.765, 0.804, 0.875, 1)
 theme_override_font_sizes/font_size = 18
 text = "声望"
 
 [node name="ReputationValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "50"
 horizontal_alignment = 2
 
 [node name="ActivityLabel" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.765, 0.804, 0.875, 1)
 theme_override_font_sizes/font_size = 18
 text = "活跃度"
 
 [node name="ActivityValue" type="Label" parent="SummaryPanel/StatsGrid"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "40"
 horizontal_alignment = 2
@@ -130,12 +172,14 @@ horizontal_alignment = 2
 [node name="Verdict" type="Label" parent="SummaryPanel"]
 layout_mode = 1
 offset_left = 20.0
-offset_top = 305.0
-offset_right = 480.0
-offset_bottom = 355.0
+offset_top = 312.0
+offset_right = 500.0
+offset_bottom = 362.0
+theme_override_colors/font_color = Color(0.478, 0.663, 1, 1)
 theme_override_font_sizes/font_size = 18
 text = "本周评语：表现稳健"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="ContinueBtn" type="Button" parent="SummaryPanel"]
 layout_mode = 1
@@ -144,12 +188,17 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -80.0
-offset_top = 175.0
-offset_right = 80.0
-offset_bottom = 218.0
+offset_left = -85.0
+offset_top = 160.0
+offset_right = 85.0
+offset_bottom = 204.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
 theme_override_font_sizes/font_size = 18
 text = "继续经营"

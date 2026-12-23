@@ -1,6 +1,6 @@
 # 架构与开发说明
 
-> 适用版本：v0.2.0（Godot 4.8 · GDScript · Windows / Steam 目标平台）
+> 适用版本：v0.2.1（Godot 4.8 · GDScript · Windows / Steam 目标平台）
 
 本文档由旧版内部流程文档（原 `.factory/library/` 与 `openspec/`）中仍然有效的内容迁移整理而来，描述**当前版本**的架构、玩法流程、数据格式、存档兼容规则与验证方法。
 
@@ -28,14 +28,15 @@ godot --headless --path . --quit-after 10
 ## 2. 目录结构
 
 ```
-project.godot          # 项目配置（4.8，autoload 列表）
+project.godot          # 项目配置（4.8，autoload 列表、全局主题 gui/theme/custom）
+default_bus_layout.tres # 音频总线布局（Master → Music / SFX）
 scenes/                # MainMenu / NewGame / LoadGame / Settings / Game / GameOver / WeeklySummary
 scripts/               # Autoload 单例 + 场景脚本
 data/
   events/events.json   # 55 个事件、166 个选项（moderation 16 / drama 17 / growth 22）
   dialogues/dialogues.json # 54 条群聊对话（major + turns）
   balance_reference.md # 数值参考
-resources/             # theme.tres、音频、字体（手动放置）、Steam 设计稿
+resources/             # theme.tres、audio/（BGM+SFX+CREDITS.md）、字体（手动放置）、Steam 设计稿
 docs/                  # 架构与开发说明（本文档）
 CHANGELOG.md           # 版本更新记录
 ```
@@ -56,7 +57,7 @@ CHANGELOG.md           # 版本更新记录
 | `NotificationManager` | 瞬时通知/提示 |
 | `SteamManager` | 成就与云存档适配（未初始化 Steam 时静默跳过） |
 | `UnlockManager` | 等级解锁 |
-| `AudioManager` | 音效/BGM 播放 |
+| `AudioManager` | BGM（main/day/win/lose）交叉淡入淡出、8 声道 SFX 池与流缓存、Master/Music/SFX 三路音量并持久化到 `user://audio_settings.cfg` |
 
 **成员数一致性**：`GameState.member_count` 必须始终等于 `MemberGenerator.get_member_count()`。`Game.gd` 在邀请、审批、封禁、踢出、成员事件结果（`_change_roster_size`）、过期恢复等路径都会同步；`ModerationManager` 的封禁/踢出/恢复也会写回该值。
 
@@ -220,4 +221,26 @@ MainMenu ──新游戏──▶ NewGame（输入群名，选择存档位）─
 
 - Steam 成就/云存档需手动安装 GodotSteam 并取消 `SteamManager.gd` 中相关注释后才能验证。
 - 未导出 Windows 可执行文件；未在 1920×1080 下截图验证。
-- 事件/对话内容为文字占位，音效/BGM/商店图片为占位资源（见 README「关于占位资源」）。
+- 事件/对话内容为文字占位；Steam 商店图片与交易卡仍为 SVG 设计稿，上架前需转 PNG 上传（见 README「关于资源」）。
+- 音频为本地 ACE Music V1 Flash 生成的纯音乐/音效，未做人工试听校音，仅通过响度、峰值与静音检测客观校验。
+
+---
+
+## 11. 音频与资源
+
+### 音频总线与播放
+
+- `default_bus_layout.tres` 定义 `Master → Music / SFX` 三条总线；`AudioManager` 启动时若发现总线缺失会自动补建。
+- BGM 曲目表 `BGM_TRACKS`：`main`（`bgm_main.ogg`）、`day`（`bgm_day.ogg`）、`win`（`bgm_ending_win.ogg`）、`lose`（`bgm_ending_lose.ogg`）。`play_bgm(track, fade)` 用两个 `AudioStreamPlayer` 做交叉淡入淡出，加载时设置 `stream.loop = true`；`stop_bgm(fade)` 淡出停止。
+- SFX 表 `SFX_PATHS`：`click` / `notification` / `achievement` / `error` / `positive` / `negative`，对应 `resources/audio/sfx_*.wav`；8 个播放声道轮转，首次使用才加载并缓存。
+- 缺失的音频文件只 `push_warning` 一次并静默跳过；非默认 BGM 缺失时回退到 `main`。
+- 音量接口：`set_bus_volume(bus, linear)` / `get_bus_volume(bus)`（`bus` 为 `Master` / `Music` / `SFX`），`set_master_volume` / `get_master_volume` 保留为 Master 别名。改动后 0.25 秒防抖写入 `user://audio_settings.cfg`，退出时补写。
+- 场景接线：`MainMenu`/`NewGame`/`LoadGame`/`Settings` 播放 `main`；`Game._ready` 播放 `day`；`GameOver` 按结局播放 `win` 或 `lose`；`WeeklySummary` 弹出时播放 `notification`。交互音效分布在事件处理结果（按指标净变化选 positive/negative/notification）、放任、日推进、成就/黄金时代、入群申请、规则与置顶、私聊、管理员操作、菜单/分页/模态按钮等位置。
+
+### 全局主题与图形资源
+
+- `resources/theme.tres` 由 `project.godot` 的 `gui/theme/custom` 启用，配色与 `Game.gd` 的 `C_*` 常量一致（背景 `#0f1219`、面板 `#161b26`、强调 `#4f8cff` 等），覆盖 Label / Button / LineEdit / Panel / ScrollBar / HSlider / ProgressBar / PopupMenu / Tooltip / Separator。
+- `project.godot` 的 `gui/theme/custom_font` 指向 `resources/fonts/LXGWWenKaiScreen.ttf` 的导入 uid（字体文件被 `.gitignore` 排除，需手动放置）。
+- `icon.svg`、`resources/images/*.svg`、`resources/trading_cards/*.svg` 均为纯矢量（不依赖 emoji 字体），上架 Steam 前需转 PNG。
+- SVG 内文案已转为矢量路径（字形来自 LXGW WenKai Screen，OFL 1.1）：Godot 使用的 ThorVG 不渲染 SVG `<text>` 元素，直接保留文字会在游戏/预览中丢失。
+- 音频来源、提示词与种子见 `resources/audio/CREDITS.md`。

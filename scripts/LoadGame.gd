@@ -5,6 +5,7 @@ extends Control
 @onready var slot3_btn: Button = $SlotsContainer/Slot3
 
 func _ready() -> void:
+	AudioManager.play_bgm("main")
 	_update_slot_buttons()
 
 func _update_slot_buttons() -> void:
@@ -28,6 +29,7 @@ func _on_slot_3_pressed() -> void:
 	_load_slot(3)
 
 func _load_slot(slot: int) -> bool:
+	AudioManager.play_sfx("click")
 	if SaveManager.load_game(slot):
 		get_tree().change_scene_to_file("res://scenes/Game.tscn")
 		return true
@@ -36,6 +38,7 @@ func _load_slot(slot: int) -> bool:
 		return false
 
 func _show_load_error() -> void:
+	AudioManager.play_sfx("error")
 	var error_panel: Panel = Panel.new()
 	error_panel.set_anchors_preset(Control.PRESET_CENTER)
 	error_panel.size = Vector2(300, 100)
@@ -51,4 +54,5 @@ func _show_load_error() -> void:
 	error_panel.queue_free()
 
 func _on_back_pressed() -> void:
+	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")

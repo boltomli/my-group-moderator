@@ -1,7 +1,9 @@
 # 字体文件目录
 # 此目录中的 .ttf/.otf 文件已被 .gitignore 忽略（体积过大）
-# 请手动放置中文字体，推荐：
-#   - 霞鹜文楷：https://github.com/lxgw/LxgwWenKai/releases
-#     文件名：LXGWWenKaiScreen.ttf -> resources/fonts/LXGWWenKaiScreen.ttf
+# 请手动放置中文字体。项目 project.godot 的 gui/theme/custom_font 已指向：
+#   LXGWWenKaiScreen.ttf -> resources/fonts/LXGWWenKaiScreen.ttf
+# 推荐下载：
+#   - 霞鹜文楷屏幕版：https://github.com/lxgw/LxgwWenKaiScreen/releases
+#     （保持文件名 LXGWWenKaiScreen.ttf 即可直接生效）
 #   - Noto Sans SC：https://fonts.google.com/noto/specimen/Noto+Sans+SC
-#     文件名：NotoSansSC-Regular.ttf -> resources/fonts/NotoSansSC-Regular.ttf
+#     （换用其他字体需在项目设置 GUI/Theme/Custom Font 重新指定）

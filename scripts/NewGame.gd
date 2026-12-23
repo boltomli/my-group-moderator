@@ -9,6 +9,7 @@ var selected_slot: int = 0
 var confirm_dialog: Control = null
 
 func _ready() -> void:
+	AudioManager.play_bgm("main")
 	_update_slot_buttons()
 
 func _update_slot_buttons() -> void:
@@ -30,6 +31,7 @@ func _on_slot_3_pressed() -> void:
 	_select_slot(3)
 
 func _select_slot(slot: int) -> void:
+	AudioManager.play_sfx("click")
 	if SaveManager.has_save(slot):
 		_show_confirm_dialog(slot)
 	else:
@@ -92,12 +94,14 @@ func _show_confirm_dialog(slot: int) -> void:
 	hbox.add_child(cancel_btn)
 
 func _on_confirm_overwrite() -> void:
+	AudioManager.play_sfx("click")
 	if confirm_dialog:
 		confirm_dialog.queue_free()
 		confirm_dialog = null
 	_start_new_game(selected_slot)
 
 func _on_cancel_overwrite() -> void:
+	AudioManager.play_sfx("click")
 	if confirm_dialog:
 		confirm_dialog.queue_free()
 		confirm_dialog = null
@@ -118,4 +122,5 @@ func _start_new_game(slot: int) -> void:
 	get_tree().change_scene_to_file("res://scenes/Game.tscn")
 
 func _on_back_pressed() -> void:
+	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
